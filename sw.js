@@ -1,26 +1,17 @@
-const CACHE_NAME = 'salkhad-smart-pwa-v4';
+const CACHE_NAME = 'salkhad-smart-emerald-v5';
 const OFFLINE_URLS = ['./', './index.html', './manifest.json'];
-
-self.addEventListener('install', (event) => {
+self.addEventListener('install', (e) => {
   self.skipWaiting();
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(OFFLINE_URLS).catch(() => {}))
-  );
+  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(OFFLINE_URLS).catch(() => {})));
 });
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
-});
-
-self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {});
-        return response;
-      })
-      .catch(() => caches.match(event.request).then((res) => res || caches.match('./index.html')))
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET') return;
+  e.respondWith(
+    fetch(e.request).then((r) => {
+      const cp = r.clone();
+      caches.open(CACHE_NAME).then((c) => c.put(e.request, cp)).catch(() => {});
+      return r;
+    }).catch(() => caches.match(e.request).then((r) => r || caches.match('./index.html')))
   );
 });

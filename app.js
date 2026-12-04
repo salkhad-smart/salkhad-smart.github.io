@@ -379,7 +379,7 @@ function renderPulseAndDailyViews() {
     }
     setTxt('daily-view-water', `${appCityPulse.water} — ${appCityPulse.waterSub}`); setTxt('daily-view-bread', appCityPulse.bread); setTxt('daily-view-tanker', appCityPulse.tanker); setTxt('daily-view-gas', appCityPulse.gas); setTxt('daily-view-amp', appCityPulse.amp);
     setTxt('daily-view-stamp', `آخر تحديث: ${timeStr} (${appCityPulse.updatedBy || 'الإدارة'})`);
-    const bindVal = (id, val) => { const el = document.getElementById(id); if (el && !el.value) el.value = val || ''; };
+    const bindVal = (id, val) => { const el = document.getElementById(id); if (el && el.dataset.bound !== '1' && document.activeElement !== el) { el.value = val || ''; el.dataset.bound = '1'; } };
     bindVal('pulse-edit-pharmacy', appCityPulse.pharmacy); bindVal('pulse-edit-pharmacy-loc', appCityPulse.pharmacyLoc); bindVal('pulse-edit-trans', appCityPulse.transport); bindVal('pulse-edit-trans-sub', appCityPulse.transportSub); bindVal('pulse-edit-water', appCityPulse.water); bindVal('pulse-edit-water-sub', appCityPulse.waterSub); bindVal('daily-edit-bread', appCityPulse.bread); bindVal('daily-edit-tanker', appCityPulse.tanker); bindVal('daily-edit-gas', appCityPulse.gas); bindVal('daily-edit-amp', appCityPulse.amp);
 }
 
@@ -853,7 +853,7 @@ function initApp() {
     appNotifications = appNotifications.map(n => ({ ...n, read: readNotifIds.includes(n.id) })); if (appNotifications.length > 0) lastSeenNotifId = appNotifications[0].id;
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '5.2';
+    const CURRENT_APP_VER = '5.3';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

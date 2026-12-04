@@ -18,7 +18,7 @@ const DEFAULT_ITEMS = [
     { id: 'item-14', category: 'transport', tag: 'تكسي وتوصيل', title: 'مكتب تكسي القلعة - مناوبة 24 ساعة', location: 'صلخد - ساحة القلعة', phone: '0944556600', desc: 'طلبات داخل صلخد والقرى وسفرات السويداء ودمشق.', status: 'approved', author: 'مكتب القلعة', rating: 4.9, votes: 22, createdAt: 'متاح الآن' },
     { id: 'item-15', category: 'transport', tag: 'دليفري طلبات', title: 'دليفري السريع - توصيل للمنازل خلال 20 دقيقة', location: 'كافة أحياء صلخد', phone: '0998877112', desc: 'توصيل أدوية، خبز، خضار، ومواد غذائية لباب البيت.', status: 'approved', author: 'دليفري السريع', rating: 5.0, votes: 31, createdAt: 'متاح الآن' },
     { id: 'item-6', category: 'jobs', tag: 'تعليم ودورات', title: 'جلسات تقوية رياضيات (عاشر وحادي عشر)', location: 'صلخد - جانب الثانوية', phone: '0991234567', desc: 'شرح مبسط وحل نماذج امتحانية بإشراف مدرس مختص.', status: 'approved', author: 'أستاذ رياضيات', rating: 5.0, votes: 15, createdAt: 'موثق' },
-    { id: 'item-9', category: 'initiatives', tag: 'دواء متوفر / مطلوب', title: 'مبادرة جرعة أمل: توفر أنسولين وأدوية ضغط مجاناً', location: 'صلخد - صيدلية الشفاء', phone: '0933111222', desc: 'تتوفر عبوات أنسولين وأدوية ضغط للمرضى غير المقتدرين بالتنسيق مع صيدلي.', status: 'approved', author: 'فريق جرعة أمل', rating: 5.0, votes: 40, createdAt: 'موثق' }
+    { id: 'item-9', category: 'initiatives', tag: 'دواء متوفر / مطلوب', title: 'نداء تكافل دوائي: تبرع وتبادل أدوية مزمنة بإشراف صيدلي', location: 'صلخد', phone: '0933111222', desc: 'يمكن للأهالي والجهات الأهلية نشر الأدوية المتوفرة أو المطلوبة ونداءات التبرع بالدم هنا بالتنسيق المباشر مع الناشر.', status: 'approved', author: 'تكافل أهالي صلخد', rating: 5.0, votes: 18, createdAt: 'مبادرة أهلية' }
 ];
 
 const DEFAULT_EMERGENCY = [
@@ -48,7 +48,7 @@ let appItems = [], appPendingItems = [], appReports = [], appNotifications = [],
 let appCityPulse = { ...DEFAULT_PULSE };
 let appStaffMeta = { ownerEmail: '', directive: 'مرحباً بفريق الإشراف! تأكد من تحديث الصيدلية المناوبة والمياه يومياً.', directiveTime: 'محدّث', moderators: [], activityLog: [] };
 let userFavorites = [], userVotedIds = [], myLocalSubmissions = [], myDeletedItemIds = safeGet('salkhad_my_deleted_ids', []);
-let currentUser = null, authSession = null, devicePushEnabled = true;
+let currentUser = null, authSession = null, devicePushEnabled = false;
 let currentModalSection = 'directory', currentModalFilter = 'الكل', lastSeenNotifId = '', uniqueVisitorsCount = 1;
 
 function safeGet(k, fb) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch (e) { return fb; } }
@@ -102,7 +102,7 @@ async function pullPublicFromCloud(silent = false) {
                     const newest = data.notifications[0];
                     if (lastSeenNotifId && newest.id !== lastSeenNotifId) {
                         lastSeenNotifId = newest.id; appNotifications = data.notifications; safeSetLocal('salkhad_v4_notifs', appNotifications);
-                        if (devicePushEnabled) { playStrongAlertFeedback(newest.type === 'emergency'); showLivePushBanner(newest.title, newest.body); }
+                        if (devicePushEnabled) { playStrongAlertFeedback(newest.type === 'emergency'); showLivePushBanner(newest.title, newest.body); showRealOSNotification(newest.title, newest.body, newest.type === 'emergency'); }
                     } else { lastSeenNotifId = newest.id; appNotifications = data.notifications; }
                 }
             }
@@ -202,6 +202,20 @@ function showLivePushBanner(title, body) {
 }
 function dismissLivePushBanner() { document.getElementById('live-push-banner').classList.add('hidden'); }
 
+async function showRealOSNotification(title, body, isEmergency = false) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const opts = { body, icon: './icon-192.png', badge: './icon-192.png', dir: 'rtl', lang: 'ar', vibrate: isEmergency ? [250, 100, 250] : [180, 80, 180], tag: 'salkhad-' + Date.now(), renotify: true };
+    try {
+        if ('serviceWorker' in navigator) {
+            const reg = await navigator.serviceWorker.ready;
+            if (reg && reg.showNotification) { await reg.showNotification('صلخد الذكي: ' + title, opts); return; }
+        }
+        new Notification('صلخد الذكي: ' + title, opts);
+    } catch (e) {
+        try { new Notification('صلخد الذكي: ' + title, { body }); } catch (err) {}
+    }
+}
+
 function triggerDevicePushNotification(title, body, isEmergency = false) {
     const n = { id: 'notif-' + Date.now(), type: isEmergency ? 'emergency' : 'service', title, time: 'الآن', body, read: false };
     lastSeenNotifId = n.id; appNotifications.unshift(n); safeSetLocal('salkhad_v4_notifs', appNotifications);
@@ -209,26 +223,55 @@ function triggerDevicePushNotification(title, body, isEmergency = false) {
     renderNotifications();
     if (devicePushEnabled) {
         playStrongAlertFeedback(isEmergency); showLivePushBanner(title, body);
-        try { if ('Notification' in window && Notification.permission === 'granted') new Notification('صلخد الذكي: ' + title, { body }); } catch (e) {}
+        showRealOSNotification(title, body, isEmergency);
     }
 }
 
-function toggleDevicePushNotifications() {
+async function toggleDevicePushNotifications() {
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
     if (isIOS && !isStandalone) {
-        showToast('على آيفون: ثبّت التطبيق على الشاشة الرئيسية أولاً من زر المشاركة (Share) لتعمل الإشعارات', 'warning');
+        showToast('على آيفون: ثبّت التطبيق على الشاشة الرئيسية أولاً من زر المشاركة لتعمل الإشعارات', 'warning');
         openInstallGuideModal(); return;
     }
-    devicePushEnabled = !devicePushEnabled; safeSetLocal('salkhad_push_enabled', devicePushEnabled);
-    if (devicePushEnabled) { try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); } catch (e) {} showToast('تم تفعيل إشعارات الجهاز الفورية ✓'); }
-    else showToast('تم إيقاف رنين الإشعارات', 'warning');
+    if (!('Notification' in window)) {
+        devicePushEnabled = !devicePushEnabled; safeSetLocal('salkhad_push_enabled', devicePushEnabled);
+        showToast(devicePushEnabled ? 'تم تفعيل التنبيهات داخل التطبيق ✓' : 'تم إيقاف التنبيهات', devicePushEnabled ? 'success' : 'warning');
+        updatePushToggleUI(); return;
+    }
+    if (Notification.permission === 'denied') {
+        showToast('الإشعارات محظورة من إعدادات المتصفح — فعّلها من أيقونة القفل بجانب رابط الموقع ثم أعد المحاولة', 'error');
+        updatePushToggleUI(); return;
+    }
+    if (!devicePushEnabled || Notification.permission !== 'granted') {
+        const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+        if (perm === 'granted') {
+            devicePushEnabled = true; safeSetLocal('salkhad_push_enabled', true);
+            playStrongAlertFeedback(false);
+            showLivePushBanner('تم تفعيل الإشعارات بنجاح', 'ستصلك تنبيهات المناوبات والخدمات الجديدة فور نشرها.');
+            await showRealOSNotification('تم تفعيل الإشعارات بنجاح 🔔', 'ستصلك تنبيهات صلخد الذكي هنا مباشرة.', false);
+            showToast('تم تفعيل إشعارات الجهاز وإرسال إشعار تجريبي ✓');
+        } else {
+            devicePushEnabled = false; safeSetLocal('salkhad_push_enabled', false);
+            showToast('لم يتم منح إذن الإشعارات من المتصفح', 'warning');
+        }
+    } else {
+        devicePushEnabled = false; safeSetLocal('salkhad_push_enabled', false);
+        showToast('تم إيقاف إشعارات الجهاز', 'warning');
+    }
     updatePushToggleUI();
 }
 function updatePushToggleUI() {
     const btn = document.getElementById('push-toggle-btn'); if (!btn) return;
-    btn.innerText = devicePushEnabled ? 'مفعّل ✓' : 'تفعيل الآن';
-    btn.className = devicePushEnabled ? 'shrink-0 bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold' : 'shrink-0 bg-deep-forest text-emerald-300 px-3.5 py-2 rounded-xl text-xs font-bold';
+    const supported = 'Notification' in window;
+    if (supported && Notification.permission === 'denied') {
+        btn.innerText = 'محظورة بالمتصفح';
+        btn.className = 'shrink-0 bg-red-500/15 text-error px-3 py-2 rounded-xl text-xs font-bold';
+        return;
+    }
+    const actuallyOn = devicePushEnabled && (!supported || Notification.permission === 'granted');
+    btn.innerText = actuallyOn ? 'مفعّل ✓' : 'تفعيل الإشعارات';
+    btn.className = actuallyOn ? 'shrink-0 bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold' : 'shrink-0 bg-deep-forest text-emerald-300 px-3.5 py-2 rounded-xl text-xs font-bold';
 }
 
 function copyTextSafe(text, toastMsg) {
@@ -367,7 +410,7 @@ function openSectionModal(section, presetFilter = 'الكل') {
     else if (section === 'offers') { icon.innerText = 'local_offer'; title.innerText = 'عروض وحسومات اليوم'; sub.innerText = 'أقوى العروض اليومية في محلات ومطاعم صلخد'; renderFilterPills(['الكل', 'عروض وحسومات']); }
     else if (section === 'transport') { icon.innerText = 'local_taxi'; title.innerText = 'المواصلات، التكاسي، والدليفري'; sub.innerText = 'تحديثات السرافيس والتكاسي والتوصيل المنزلي'; renderFilterPills(['الكل', 'سرافيس وباصات', 'تكسي وتوصيل', 'دليفري طلبات', 'نقل طلاب وموظفين']); }
     else if (section === 'jobs') { icon.innerText = 'campaign'; title.innerText = 'الوظائف، التعليم، والعقارات'; sub.innerText = 'فرص العمل، الدورات، والإعلانات'; renderFilterPills(['الكل', 'تعليم ودورات', 'فرصة عمل', 'عقارات وإيجارات']); }
-    else if (section === 'initiatives') { icon.innerText = 'handshake'; title.innerText = 'المبادرات الدوائية وجرعة أمل'; sub.innerText = 'التكافل المجتمعي وتبادل الأدوية'; renderFilterPills(['الكل', 'دواء متوفر / مطلوب']); }
+    else if (section === 'initiatives') { icon.innerText = 'handshake'; title.innerText = 'المبادرات المجتمعية والتكافل'; sub.innerText = 'منشورات أهلية مستقلة للأدوية ونداءات الدم'; renderFilterPills(['الكل', 'دواء متوفر / مطلوب']); }
     renderSectionItems();
 }
 function renderFilterPills(tags) { document.getElementById('modal-filter-bar').innerHTML = tags.map(t => `<button onclick="openSectionModal('${currentModalSection}', '${t}')" class="px-3 py-1 rounded-full text-xs font-bold shrink-0 ${currentModalFilter === t ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-deep-forest border border-emerald-500/20'}">${t}</button>`).join(''); }
@@ -756,13 +799,33 @@ function initApp() {
     myLocalSubmissions = safeGet('salkhad_my_pending', []);
     userFavorites = safeGet('salkhad_favorites_v3', []);
     userVotedIds = safeGet('salkhad_voted_v3', []);
-    devicePushEnabled = safeGet('salkhad_push_enabled', true);
+    devicePushEnabled = safeGet('salkhad_push_enabled', false) && (!('Notification' in window) || Notification.permission === 'granted');
     if (appNotifications.length > 0) lastSeenNotifId = appNotifications[0].id;
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pullPublicFromCloud(true); });
+    const CURRENT_APP_VER = '4.7';
+    if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
+        localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
+        if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});
+    }
+    let swRegRef = null, swReloading = false;
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            pullPublicFromCloud(true);
+            if (swRegRef) swRegRef.update().catch(() => {});
+        }
+    });
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
-        window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+        const hadController = Boolean(navigator.serviceWorker.controller);
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+            if (hadController && !swReloading) { swReloading = true; window.location.reload(); }
+        });
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+                swRegRef = reg;
+                reg.update().catch(() => {});
+            }).catch(() => {});
+        });
     }
 }
 initApp();

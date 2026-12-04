@@ -229,7 +229,7 @@ async function showRealOSNotification(title, body, isEmergency = false) {
 }
 
 function triggerDevicePushNotification(title, body, isEmergency = false) {
-    const n = { id: 'notif-' + Date.now(), type: isEmergency ? 'emergency' : 'service', title, time: 'الآن', body, read: false };
+    const n = { id: 'notif-' + Date.now(), ts: Date.now(), type: isEmergency ? 'emergency' : 'service', title, time: new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' }), body, read: false };
     lastSeenNotifId = n.id; appNotifications.unshift(n); safeSetLocal('salkhad_v4_notifs', appNotifications);
     if (isStaff()) pushPublicDataToCloud();
     renderNotifications();
@@ -383,11 +383,35 @@ function renderPulseAndDailyViews() {
     bindVal('pulse-edit-pharmacy', appCityPulse.pharmacy); bindVal('pulse-edit-pharmacy-loc', appCityPulse.pharmacyLoc); bindVal('pulse-edit-trans', appCityPulse.transport); bindVal('pulse-edit-trans-sub', appCityPulse.transportSub); bindVal('pulse-edit-water', appCityPulse.water); bindVal('pulse-edit-water-sub', appCityPulse.waterSub); bindVal('daily-edit-bread', appCityPulse.bread); bindVal('daily-edit-tanker', appCityPulse.tanker); bindVal('daily-edit-gas', appCityPulse.gas); bindVal('daily-edit-amp', appCityPulse.amp);
 }
 
+function formatArabicRelativeTime(ts, fallback = 'اليوم') {
+    if (!ts || isNaN(ts)) return fallback;
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return 'الآن';
+    const mins = Math.floor(diffSec / 60);
+    if (mins === 1) return 'منذ دقيقة';
+    if (mins === 2) return 'منذ دقيقتين';
+    if (mins < 11) return `منذ ${mins} دقائق`;
+    if (mins < 60) return `منذ ${mins} دقيقة`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs === 1) return 'منذ ساعة';
+    if (hrs === 2) return 'منذ ساعتين';
+    if (hrs < 11) return `منذ ${hrs} ساعات`;
+    if (hrs < 24) return `منذ ${hrs} ساعة`;
+    const days = Math.floor(hrs / 24);
+    if (days === 1) return 'منذ يوم';
+    if (days === 2) return 'منذ يومين';
+    if (days < 11) return `منذ ${days} أيام`;
+    return new Date(ts).toLocaleDateString('ar-SY', { month: 'short', day: 'numeric' });
+}
+
 function renderNotifications() {
     const list = document.getElementById('notifications-list'), dot = document.getElementById('nav-notif-dot');
     if (dot) dot.style.display = appNotifications.some(n => !n.read) ? 'block' : 'none';
     const canDel = isStaff() && (isOwner() || Boolean(authSession?.perms?.broadcast));
-    list.innerHTML = !appNotifications.length ? `<p class="text-xs text-slate-400 text-center py-6">لا توجد إشعارات حالياً.</p>` : appNotifications.map(n => `<div class="emerald-card border-r-4 ${n.type === 'emergency' ? 'border-r-error' : 'border-r-emerald-500'} rounded-2xl p-4"><div class="flex justify-between items-center gap-2 mb-1"><span class="font-extrabold text-xs ${n.type === 'emergency' ? 'text-error' : 'text-emerald-700 dark:text-emerald-300'}">${n.title}</span><div class="flex items-center gap-1.5 shrink-0"><span class="text-[10px] text-slate-400">${n.time}</span>${canDel ? `<button onclick="deleteNotificationItem('${n.id}')" class="p-1 rounded-lg bg-red-500/15 text-error" title="حذف الإشعار"><span class="material-symbols-outlined text-[15px]">delete</span></button>` : ''}</div></div><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${n.body}</p></div>`).join('');
+    list.innerHTML = !appNotifications.length ? `<p class="text-xs text-slate-400 text-center py-6">لا توجد إشعارات حالياً.</p>` : appNotifications.map(n => {
+        const displayTime = n.ts ? formatArabicRelativeTime(n.ts, n.time) : (n.time || 'اليوم');
+        return `<div class="emerald-card border-r-4 ${n.type === 'emergency' ? 'border-r-error' : 'border-r-emerald-500'} rounded-2xl p-4"><div class="flex justify-between items-center gap-2 mb-1"><span class="font-extrabold text-xs ${n.type === 'emergency' ? 'text-error' : 'text-emerald-700 dark:text-emerald-300'}">${n.title}</span><div class="flex items-center gap-1.5 shrink-0"><span class="text-[10px] text-slate-400">${displayTime}</span>${canDel ? `<button onclick="deleteNotificationItem('${n.id}')" class="p-1 rounded-lg bg-red-500/15 text-error" title="حذف الإشعار"><span class="material-symbols-outlined text-[15px]">delete</span></button>` : ''}</div></div><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${n.body}</p></div>`;
+    }).join('');
 }
 async function deleteNotificationItem(id) {
     if (!isStaff()) return;
@@ -829,7 +853,7 @@ function initApp() {
     appNotifications = appNotifications.map(n => ({ ...n, read: readNotifIds.includes(n.id) })); if (appNotifications.length > 0) lastSeenNotifId = appNotifications[0].id;
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '5.1';
+    const CURRENT_APP_VER = '5.2';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

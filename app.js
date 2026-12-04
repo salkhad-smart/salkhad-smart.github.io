@@ -1,4 +1,4 @@
-const FIREBASE_API_KEY = "AIzaSyC4bB8WU0aUgUE6EDod0VtK09ysnQVXLpI";
+const FIREBASE_API_KEY = "AIzaSyC4bB8WU0aUgUE6EDod0VtKO9ysnQVXLpI";
 const FIREBASE_DB_URL = "https://salkhad-smart-default-rtdb.firebaseio.com";
 const AUTH_BASE = "https://identitytoolkit.googleapis.com/v1";
 

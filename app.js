@@ -478,29 +478,88 @@ function cancelSecretLongPress() { clearTimeout(longPressTimer); }
 function openAdminLoginModal() { if (isStaff()) { switchTab('profile', 3); return; } document.getElementById('admin-login-modal').classList.remove('hidden'); document.getElementById('admin-login-modal').classList.add('flex'); setTimeout(() => document.getElementById('admin-email-input').focus(), 100); }
 function closeAdminLoginModal() { document.getElementById('admin-login-modal').classList.add('hidden'); document.getElementById('admin-login-modal').classList.remove('flex'); }
 
+function toggleAdminPassVisibility() {
+    const inp = document.getElementById('admin-pin-input');
+    const eye = document.getElementById('admin-pass-eye');
+    if (!inp) return;
+    const isPass = inp.type === 'password';
+    inp.type = isPass ? 'text' : 'password';
+    if (eye) eye.innerText = isPass ? 'visibility_off' : 'visibility';
+}
+
+function showAdminLoginError(msg) {
+    const box = document.getElementById('admin-login-error-box');
+    if (box) { box.innerText = msg; box.classList.remove('hidden'); }
+    showToast(msg, 'error');
+}
+
+function hideAdminLoginError() {
+    const box = document.getElementById('admin-login-error-box');
+    if (box) { box.innerText = ''; box.classList.add('hidden'); }
+}
+
+function normalizeAsciiDigits(str) {
+    return str.replace(/[٠-٩]/g, d => '0123456789'['٠١٢٣٤٥٦٧٨٩'.indexOf(d)]);
+}
+
+async function sendAdminPasswordReset() {
+    const email = document.getElementById('admin-email-input').value.trim().toLowerCase();
+    if (!email || !email.includes('@')) { showAdminLoginError('اكتب بريدك الإلكتروني أولاً ثم اضغط على نسيت كلمة السر'); return; }
+    hideAdminLoginError();
+    try {
+        const res = await fetch(`${AUTH_BASE}/accounts:sendOobCode?key=${FIREBASE_API_KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestType: 'PASSWORD_RESET', email }) });
+        const data = await res.json();
+        if (!res.ok) {
+            const code = data?.error?.message || 'ERROR';
+            if (code.includes('EMAIL_NOT_FOUND')) showAdminLoginError('هذا الإيميل غير مسجّل في Firebase Authentication (Users). أضفه من لوحة Firebase أولاً.');
+            else showAdminLoginError(`تعذّر إرسال الرابط (${code})`);
+            return;
+        }
+        showToast('تم إرسال رابط تعيين كلمة السر إلى بريدك الإلكتروني ✉️ تفقد البريد الوارد أو Spam.');
+    } catch (err) { showAdminLoginError('تعذّر الاتصال بخادم Firebase Auth — تأكد من الإنترنت أو شغّل VPN.'); }
+}
+
 async function handleAdminLogin(e) {
     e.preventDefault();
-    const email = document.getElementById('admin-email-input').value.trim().toLowerCase(), password = document.getElementById('admin-pin-input').value.trim();
+    hideAdminLoginError();
+    const email = document.getElementById('admin-email-input').value.trim().toLowerCase();
+    const password = normalizeAsciiDigits(document.getElementById('admin-pin-input').value.trim());
     const btn = document.getElementById('admin-login-submit-btn'); if (btn) btn.innerText = 'جاري التحقق الآمن...';
     try {
         const res = await fetch(`${AUTH_BASE}/accounts:signInWithPassword?key=${FIREBASE_API_KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: true }) });
         const data = await res.json();
-        if (!res.ok || !data.idToken) throw new Error('INVALID');
+        if (!res.ok || !data.idToken) {
+            const code = data?.error?.message || 'UNKNOWN_ERROR';
+            if (code.includes('INVALID_LOGIN_CREDENTIALS') || code.includes('INVALID_PASSWORD') || code.includes('EMAIL_NOT_FOUND')) {
+                showAdminLoginError(`الإيميل أو كلمة السر غير مطابقة لحسابك في Firebase Users (${code}). تأكد أن الحساب مضاف بجدول Users أو اضغط «نسيت كلمة السر».`);
+            } else if (code.includes('OPERATION_NOT_ALLOWED')) {
+                showAdminLoginError('خيار Email/Password غير مفعّل في Firebase Authentication > Sign-in method.');
+            } else if (code.includes('TOO_MANY_ATTEMPTS')) {
+                showAdminLoginError('تم إيقاف المحاولات مؤقتاً لكثرة الأخطاء — انتظر 5 دقائق أو اضغط «نسيت كلمة السر».');
+            } else if (code.includes('USER_DISABLED')) {
+                showAdminLoginError('هذا الحساب معطّل في Firebase Authentication.');
+            } else {
+                showAdminLoginError(`خطأ من Firebase: ${code}`);
+            }
+            return;
+        }
         authSession = { idToken: data.idToken, email: data.email.toLowerCase(), uid: data.localId, role: 'owner', name: data.email.split('@')[0], perms: { pending: true, reports: true, daily: true, transport: true, emergency: true, approved: true, broadcast: true } };
         await pullPrivateStaffData();
         if (!appStaffMeta.ownerEmail) { appStaffMeta.ownerEmail = authSession.email; await pushStaffMetaToCloud(); }
         if (authSession.email === appStaffMeta.ownerEmail.toLowerCase()) { authSession.role = 'owner'; authSession.name = 'المالك'; }
         else {
             const mod = (appStaffMeta.moderators || []).find(m => (m.email || '').toLowerCase() === authSession.email);
-            if (mod && mod.active === false) { authSession = null; showToast('حساب المشرف موقوف من المالك', 'error'); return; }
+            if (mod && mod.active === false) { authSession = null; showAdminLoginError('حساب المشرف موقوف من المالك'); return; }
             authSession.role = 'moderator'; authSession.name = mod ? mod.name : authSession.email.split('@')[0]; authSession.perms = mod ? mod.perms : { pending: true, reports: true, daily: true, transport: true, approved: true };
         }
-        document.getElementById('admin-pin-input').value = ''; closeAdminLoginModal();
+        document.getElementById('admin-pin-input').value = ''; hideAdminLoginError(); closeAdminLoginModal();
         document.getElementById('admin-dashboard-panel').classList.remove('hidden');
         applyStaffPermissionsUI(); logStaffActivity('سجّل الدخول الآمن عبر Firebase Auth');
         switchTab('profile', 3); updateAllViews();
         showToast(isOwner() ? 'أهلاً بك يا مالك المنصة 👑' : `مرحباً بك كمشرف: ${authSession.name} 🛡️`);
-    } catch (err) { showToast('الإيميل أو كلمة السر غير صحيحة في Firebase Authentication', 'error'); }
+    } catch (err) {
+        showAdminLoginError(`تعذّر الاتصال بخادم Firebase Auth (${err?.message || 'Network Error'}). إذا كنت بدون VPN في سوريا، شغّل VPN وجرّب مجدداً.`);
+    }
     finally { if (btn) btn.innerText = 'دخول آمن'; }
 }
 

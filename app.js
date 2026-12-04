@@ -41,13 +41,13 @@ const DEFAULT_PULSE = {
 };
 
 const DEFAULT_NOTIFICATIONS = [
-    { id: 'notif-1', type: 'service', title: 'أهلاً بك في صلخد الذكي (النسخة الآمنة 4.0)', time: 'اليوم', body: 'تم تفعيل الحماية عبر Firebase Auth، ختم آخر تحديث للمناوبات، زر الإبلاغ، والزوار الفريدين.', read: false }
+    { id: 'notif-1', type: 'service', title: 'أهلاً بك في صلخد الذكي 🌿', time: 'اليوم', body: 'دليلك اليومي للخدمات، الصيدليات المناوبة، المواصلات، وعروض أهالي المدينة.', read: false }
 ];
 
 let appItems = [], appPendingItems = [], appReports = [], appNotifications = [], appEmergencyContacts = [], appMessages = [];
 let appCityPulse = { ...DEFAULT_PULSE };
 let appStaffMeta = { ownerEmail: '', directive: 'مرحباً بفريق الإشراف! تأكد من تحديث الصيدلية المناوبة والمياه يومياً.', directiveTime: 'محدّث', moderators: [], activityLog: [] };
-let userFavorites = [], userVotedIds = [], myLocalSubmissions = [];
+let userFavorites = [], userVotedIds = [], myLocalSubmissions = [], myDeletedItemIds = safeGet('salkhad_my_deleted_ids', []);
 let currentUser = null, authSession = null, devicePushEnabled = true;
 let currentModalSection = 'directory', currentModalFilter = 'الكل', lastSeenNotifId = '', uniqueVisitorsCount = 1;
 
@@ -77,7 +77,7 @@ async function pushPublicDataToCloud() {
         });
         if (!res.ok) throw new Error('Auth/Rules rejected');
         updateCloudBadge(true, 'تم الحفظ والمزامنة الآمنة ✓');
-    } catch (e) { updateCloudBadge(false, 'تحقق من قواعد Firebase أو جدد دخولك'); }
+    } catch (e) { updateCloudBadge(false, 'يرجى تجديد تسجيل الدخول ثم المحاولة'); }
 }
 
 async function pushStaffMetaToCloud() {
@@ -113,9 +113,9 @@ async function pullPublicFromCloud(silent = false) {
         if (msgRes.ok) { const mObj = await msgRes.json(); if (mObj && typeof mObj === 'object') { appMessages = Object.values(mObj).sort((a, b) => (b.ts || 0) - (a.ts || 0)); safeSetLocal('salkhad_v4_msgs', appMessages); } }
         if (isStaff()) await pullPrivateStaffData();
         updateAllViews();
-        updateCloudBadge(true, 'متصل بسحابة Firebase الآمنة ✓');
+        updateCloudBadge(true, 'متصل ومحدّث الآن ✓');
         if (!silent) showToast('تمت المزامنة بنجاح ✓');
-    } catch (e) { updateCloudBadge(false, 'وضع عدم الاتصال — العرض من الذاكرة المحلية'); }
+    } catch (e) { updateCloudBadge(false, 'وضع عدم الاتصال — عرض آخر نسخة محفوظة'); }
 }
 
 async function pullPrivateStaffData() {
@@ -347,7 +347,13 @@ function triggerSalouhiButton() { const v = document.getElementById('salouhi-sea
 
 function buildItemCardHTML(item) {
     const isFav = userFavorites.includes(item.id), hasPhone = item.phone && item.phone !== 'غير محدد', safeTitle = (item.title || '').replace(/'/g, "");
-    return `<div class="emerald-card p-4 rounded-2xl"><div class="flex justify-between items-start gap-2 mb-1.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full">${item.tag}</span><button onclick="upvoteItemRating('${item.id}')" class="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">⭐ ${item.rating || 4.9} (${item.votes || 5})</button></div><div class="flex items-center gap-0.5"><button onclick="toggleFavorite('${item.id}')" class="p-1 rounded-lg ${isFav ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'}"><span class="material-symbols-outlined text-[18px] ${isFav ? 'icon-filled' : ''}">favorite</span></button><button onclick="shareItemToWhatsApp('${item.id}')" class="p-1 rounded-lg text-slate-400 hover:text-emerald-500"><span class="material-symbols-outlined text-[18px]">share</span></button><button onclick="openReportModal('${item.id}', '${safeTitle}')" class="p-1 rounded-lg text-slate-400 hover:text-error" title="إبلاغ"><span class="material-symbols-outlined text-[17px]">flag</span></button></div></div><h4 class="font-extrabold text-sm mb-1">${item.title}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2.5">${item.desc}</p><div class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-emerald-500">location_on</span><span>${item.location} • <strong>${item.author || 'مواطن'}</strong></span></div><div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-500/15">${hasPhone ? `<button onclick="openWhatsAppChat('${item.phone}', '${safeTitle}')" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">chat</span><span>واتساب</span></button><button onclick="copyPhoneNumber('${item.phone}', '${safeTitle}')" class="bg-deep-forest text-emerald-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">call</span><span>${item.phone}</span></button>` : ''}<button onclick="openDirectMessageModal('${item.authorId || ''}', '${(item.author || 'صاحب الإعلان').replace(/'/g, '')}', '${safeTitle}')" class="bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">mail</span><span>رسالة</span></button></div></div>`;
+    const canStaffDel = isStaff() && (isOwner() || Boolean(authSession?.perms?.approved));
+    const isMyPost = Boolean(currentUser && ((item.authorId && item.authorId === currentUser.id) || (currentUser.name && currentUser.name !== 'زائر جديد' && item.author === currentUser.name)));
+    if (!canStaffDel && myDeletedItemIds.includes(item.id)) return '';
+    const deleteBtnHtml = canStaffDel
+        ? `<button onclick="confirmAndDeletePost('${item.id}', true)" class="bg-red-500/15 text-error px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1 mr-auto" title="حذف المنشور"><span class="material-symbols-outlined text-[14px]">delete</span><span>حذف</span></button>`
+        : (isMyPost ? `<button onclick="confirmAndDeletePost('${item.id}', false)" class="bg-red-500/15 text-error px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1 mr-auto" title="حذف منشوري"><span class="material-symbols-outlined text-[14px]">delete</span><span>حذف منشوري</span></button>` : '');
+    return `<div class="emerald-card p-4 rounded-2xl"><div class="flex justify-between items-start gap-2 mb-1.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full">${item.tag}</span><button onclick="upvoteItemRating('${item.id}')" class="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">⭐ ${item.rating || 4.9} (${item.votes || 5})</button></div><div class="flex items-center gap-0.5"><button onclick="toggleFavorite('${item.id}')" class="p-1 rounded-lg ${isFav ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'}"><span class="material-symbols-outlined text-[18px] ${isFav ? 'icon-filled' : ''}">favorite</span></button><button onclick="shareItemToWhatsApp('${item.id}')" class="p-1 rounded-lg text-slate-400 hover:text-emerald-500"><span class="material-symbols-outlined text-[18px]">share</span></button><button onclick="openReportModal('${item.id}', '${safeTitle}')" class="p-1 rounded-lg text-slate-400 hover:text-error" title="إبلاغ"><span class="material-symbols-outlined text-[17px]">flag</span></button></div></div><h4 class="font-extrabold text-sm mb-1">${item.title}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2.5">${item.desc}</p><div class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-emerald-500">location_on</span><span>${item.location} • <strong>${item.author || 'مواطن'}</strong></span></div><div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-500/15">${hasPhone ? `<button onclick="openWhatsAppChat('${item.phone}', '${safeTitle}')" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">chat</span><span>واتساب</span></button><button onclick="copyPhoneNumber('${item.phone}', '${safeTitle}')" class="bg-deep-forest text-emerald-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">call</span><span>${item.phone}</span></button>` : ''}<button onclick="openDirectMessageModal('${item.authorId || ''}', '${(item.author || 'صاحب الإعلان').replace(/'/g, '')}', '${safeTitle}')" class="bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">mail</span><span>رسالة</span></button>${deleteBtnHtml}</div></div>`;
 }
 
 function openSectionModal(section, presetFilter = 'الكل') {
@@ -402,10 +408,36 @@ function saveUserProfile(e) {
 }
 function renderUserSubmissions() {
     const c = document.getElementById('user-submissions-list');
-    const pub = appItems.filter(i => i.authorId === currentUser.id || i.author === currentUser.name).map(i => ({ ...i, _st: 'approved' }));
+    const pub = appItems.filter(i => !myDeletedItemIds.includes(i.id) && (i.authorId === currentUser.id || (currentUser.name !== 'زائر جديد' && i.author === currentUser.name))).map(i => ({ ...i, _st: 'approved' }));
     const pend = myLocalSubmissions.filter(p => !pub.some(x => x.id === p.id)).map(i => ({ ...i, _st: 'pending' }));
     const all = [...pend, ...pub];
-    c.innerHTML = !all.length ? `<p class="text-xs text-slate-400 text-center py-2">لا توجد طلبات مرسلة من جهازك بعد.</p>` : all.map(item => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 flex justify-between items-center gap-2"><div><span class="text-xs font-bold block">${item.title}</span><span class="text-[10px] text-slate-500">${item.tag} • ${item.location}</span></div><span class="text-[10px] font-bold px-2.5 py-1 rounded-full shrink-0 ${item._st === 'approved' ? 'bg-emerald-500/20 text-emerald-700' : 'bg-amber-500/20 text-amber-800'}">${item._st === 'approved' ? '✓ منشور' : '⏳ قيد المراجعة'}</span></div>`).join('');
+    c.innerHTML = !all.length ? `<p class="text-xs text-slate-400 text-center py-2">لا توجد طلبات مرسلة من جهازك بعد.</p>` : all.map(item => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 flex justify-between items-center gap-2"><div class="min-w-0"><span class="text-xs font-bold block truncate">${item.title}</span><span class="text-[10px] text-slate-500">${item.tag} • ${item.location}</span></div><div class="flex items-center gap-1.5 shrink-0"><span class="text-[10px] font-bold px-2 py-1 rounded-full ${item._st === 'approved' ? 'bg-emerald-500/20 text-emerald-700' : 'bg-amber-500/20 text-amber-800'}">${item._st === 'approved' ? '✓ منشور' : '⏳ مراجعة'}</span><button onclick="${item._st === 'approved' ? `confirmAndDeletePost('${item.id}', ${isStaff() ? 'true' : 'false'})` : `deleteMyPendingPost('${item.id}')`}" class="p-1.5 rounded-xl bg-red-500/15 text-error" title="حذف"><span class="material-symbols-outlined text-[15px]">delete</span></button></div></div>`).join('');
+}
+
+function deleteMyPendingPost(id) {
+    if (!confirm('هل تريد حذف هذا الطلب؟')) return;
+    myLocalSubmissions = myLocalSubmissions.filter(p => p.id !== id);
+    safeSetLocal('salkhad_my_pending', myLocalSubmissions);
+    updateAllViews();
+    showToast('تم حذف الطلب من جهازك ✓');
+}
+
+async function confirmAndDeletePost(id, asStaff) {
+    const item = appItems.find(i => i.id === id);
+    if (!item) return;
+    if (!confirm(`هل أنت متأكد من حذف المنشور "${item.title}"؟`)) return;
+    if (asStaff && isStaff()) {
+        await adminDeleteItem(id);
+        return;
+    }
+    if (!myDeletedItemIds.includes(id)) {
+        myDeletedItemIds.push(id);
+        safeSetLocal('salkhad_my_deleted_ids', myDeletedItemIds);
+    }
+    const payload = { id: 'delreq-' + Date.now(), ts: Date.now(), itemId: id, itemTitle: item.title, reason: 'طلب حذف من الناشر', notes: `الناشر (${currentUser.name}) طلب إزالة منشوره.`, reporter: currentUser.name, time: new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' }) };
+    try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/reports.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }); } catch (e) {}
+    updateAllViews();
+    showToast('تم إخفاء منشورك وإرسال طلب الحذف النهائي للإدارة ✓');
 }
 function renderUserMessages() {
     const c = document.getElementById('user-messages-list');
@@ -511,12 +543,12 @@ async function sendAdminPasswordReset() {
         const data = await res.json();
         if (!res.ok) {
             const code = data?.error?.message || 'ERROR';
-            if (code.includes('EMAIL_NOT_FOUND')) showAdminLoginError('هذا الإيميل غير مسجّل في Firebase Authentication (Users). أضفه من لوحة Firebase أولاً.');
+            if (code.includes('EMAIL_NOT_FOUND')) showAdminLoginError('هذا البريد الإلكتروني غير مسجّل ضمن فريق الإدارة.');
             else showAdminLoginError(`تعذّر إرسال الرابط (${code})`);
             return;
         }
         showToast('تم إرسال رابط تعيين كلمة السر إلى بريدك الإلكتروني ✉️ تفقد البريد الوارد أو Spam.');
-    } catch (err) { showAdminLoginError('تعذّر الاتصال بخادم Firebase Auth — تأكد من الإنترنت أو شغّل VPN.'); }
+    } catch (err) { showAdminLoginError('تعذّر الاتصال بالخادم — تأكد من اتصال الإنترنت وجرّب مجدداً.'); }
 }
 
 async function handleAdminLogin(e) {
@@ -531,15 +563,15 @@ async function handleAdminLogin(e) {
         if (!res.ok || !data.idToken) {
             const code = data?.error?.message || 'UNKNOWN_ERROR';
             if (code.includes('INVALID_LOGIN_CREDENTIALS') || code.includes('INVALID_PASSWORD') || code.includes('EMAIL_NOT_FOUND')) {
-                showAdminLoginError(`الإيميل أو كلمة السر غير مطابقة لحسابك في Firebase Users (${code}). تأكد أن الحساب مضاف بجدول Users أو اضغط «نسيت كلمة السر».`);
+                showAdminLoginError('البريد الإلكتروني أو كلمة السر غير صحيحة، تأكد منهما أو اضغط «نسيت كلمة السر».');
             } else if (code.includes('OPERATION_NOT_ALLOWED')) {
-                showAdminLoginError('خيار Email/Password غير مفعّل في Firebase Authentication > Sign-in method.');
+                showAdminLoginError('تسجيل الدخول غير مفعّل حالياً، يرجى مراجعة الإعدادات.');
             } else if (code.includes('TOO_MANY_ATTEMPTS')) {
                 showAdminLoginError('تم إيقاف المحاولات مؤقتاً لكثرة الأخطاء — انتظر 5 دقائق أو اضغط «نسيت كلمة السر».');
             } else if (code.includes('USER_DISABLED')) {
-                showAdminLoginError('هذا الحساب معطّل في Firebase Authentication.');
+                showAdminLoginError('هذا الحساب معطّل حالياً.');
             } else {
-                showAdminLoginError(`خطأ من Firebase: ${code}`);
+                showAdminLoginError(`تعذّر تسجيل الدخول (${code})`);
             }
             return;
         }
@@ -554,11 +586,11 @@ async function handleAdminLogin(e) {
         }
         document.getElementById('admin-pin-input').value = ''; hideAdminLoginError(); closeAdminLoginModal();
         document.getElementById('admin-dashboard-panel').classList.remove('hidden');
-        applyStaffPermissionsUI(); logStaffActivity('سجّل الدخول الآمن عبر Firebase Auth');
+        applyStaffPermissionsUI(); logStaffActivity('سجّل الدخول إلى لوحة الإدارة');
         switchTab('profile', 3); updateAllViews();
         showToast(isOwner() ? 'أهلاً بك يا مالك المنصة 👑' : `مرحباً بك كمشرف: ${authSession.name} 🛡️`);
     } catch (err) {
-        showAdminLoginError(`تعذّر الاتصال بخادم Firebase Auth (${err?.message || 'Network Error'}). إذا كنت بدون VPN في سوريا، شغّل VPN وجرّب مجدداً.`);
+        showAdminLoginError('تعذّر الاتصال بالخادم، تأكد من الإنترنت وجرّب مجدداً.');
     }
     finally { if (btn) btn.innerText = 'دخول آمن'; }
 }
@@ -569,7 +601,7 @@ function logStaffActivity(actionText) { if (!isStaff()) return; appStaffMeta.act
 function applyStaffPermissionsUI() {
     if (!isStaff()) return;
     const chip = document.getElementById('admin-status-chip'); chip.innerText = isOwner() ? '👑 المالك' : `🛡️ مشرف: ${authSession.name}`; chip.classList.remove('hidden');
-    document.getElementById('admin-panel-title').innerText = isOwner() ? 'لوحة تحكم المالك (Firebase Auth)' : `لوحة المشرف: ${authSession.name}`;
+    document.getElementById('admin-panel-title').innerText = isOwner() ? 'لوحة تحكم المالك' : `لوحة المشرف: ${authSession.name}`;
     document.getElementById('staff-directive-text').innerText = appStaffMeta.directive || ''; document.getElementById('staff-directive-time').innerText = appStaffMeta.directiveTime || 'محدّث';
     const perms = authSession.perms || {}; let firstTab = 'pending', found = false;
     ['pending', 'reports', 'daily', 'transport', 'emergency', 'approved', 'broadcast'].forEach(t => {
@@ -595,12 +627,12 @@ function switchAdminSubTab(tab) {
 async function changeOwnerPassword() {
     if (!isStaff()) return;
     const newPassword = document.getElementById('owner-new-pin').value.trim();
-    if (newPassword.length < 6) { showToast('كلمة السر في Firebase يجب أن تكون 6 خانات على الأقل', 'error'); return; }
+    if (newPassword.length < 6) { showToast('كلمة السر يجب أن تكون 6 خانات على الأقل', 'error'); return; }
     try {
         const res = await fetch(`${AUTH_BASE}/accounts:update?key=${FIREBASE_API_KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: authSession.idToken, password: newPassword, returnSecureToken: true }) });
         const data = await res.json(); if (!res.ok) throw new Error('err');
         authSession.idToken = data.idToken; document.getElementById('owner-new-pin').value = '';
-        logStaffActivity('غيّر كلمة سر حسابه على Firebase'); showToast('تم تغيير كلمة السر بأمان على خوادم Firebase 🔒');
+        logStaffActivity('غيّر كلمة سر حسابه'); showToast('تم تغيير كلمة السر بنجاح 🔒');
     } catch (err) { showToast('أعد تسجيل الدخول ثم حاول تغيير كلمة السر', 'error'); }
 }
 async function updateStaffDirective() {

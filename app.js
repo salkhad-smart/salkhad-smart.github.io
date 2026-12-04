@@ -47,7 +47,7 @@ const DEFAULT_NOTIFICATIONS = [
 let appItems = [], appPendingItems = [], appReports = [], appNotifications = [], appEmergencyContacts = [], appMessages = [];
 let appCityPulse = { ...DEFAULT_PULSE };
 let appStaffMeta = { ownerEmail: '', directive: 'مرحباً بفريق الإشراف! تأكد من تحديث الصيدلية المناوبة والمياه يومياً.', directiveTime: 'محدّث', moderators: [], activityLog: [] };
-let userFavorites = [], userVotedIds = [], myLocalSubmissions = [], myDeletedItemIds = safeGet('salkhad_my_deleted_ids', []);
+let userFavorites = [], userVotedIds = [], myLocalSubmissions = [], myDeletedItemIds = safeGet('salkhad_my_deleted_ids', []), readNotifIds = safeGet('salkhad_read_notif_ids', []);
 let currentUser = null, authSession = null, devicePushEnabled = false;
 let currentModalSection = 'directory', currentModalFilter = 'الكل', lastSeenNotifId = '', uniqueVisitorsCount = 1;
 
@@ -73,7 +73,7 @@ async function pushPublicDataToCloud() {
     try {
         const res = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/public.json${authQuery()}`, {
             method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ items: appItems, notifications: appNotifications, emergency: appEmergencyContacts, pulse: appCityPulse, updatedAt: Date.now() })
+            body: JSON.stringify({ items: appItems, itemsCount: appItems.length, notifications: appNotifications, notifsCount: appNotifications.length, emergency: appEmergencyContacts, pulse: appCityPulse, updatedAt: Date.now() })
         });
         if (!res.ok) throw new Error('Auth/Rules rejected');
         updateCloudBadge(true, 'تم الحفظ والمزامنة الآمنة ✓');
@@ -95,15 +95,27 @@ async function pullPublicFromCloud(silent = false) {
         if (res.ok) {
             const data = await res.json();
             if (data) {
-                if (Array.isArray(data.items) && data.items.length > 0) { appItems = data.items; safeSetLocal('salkhad_v4_items', appItems); }
-                if (Array.isArray(data.emergency) && data.emergency.length > 0) { appEmergencyContacts = data.emergency; safeSetLocal('salkhad_v4_emg', appEmergencyContacts); }
+                if (Array.isArray(data.items)) {
+                    appItems = data.items; safeSetLocal('salkhad_v4_items', appItems);
+                } else if (data.itemsCount === 0 || data.updatedAt) {
+                    appItems = []; safeSetLocal('salkhad_v4_items', []);
+                }
+                if (Array.isArray(data.emergency)) {
+                    appEmergencyContacts = data.emergency; safeSetLocal('salkhad_v4_emg', appEmergencyContacts);
+                }
                 if (data.pulse) { appCityPulse = { ...DEFAULT_PULSE, ...data.pulse }; safeSetLocal('salkhad_v4_pulse', appCityPulse); }
-                if (Array.isArray(data.notifications) && data.notifications.length > 0) {
-                    const newest = data.notifications[0];
-                    if (lastSeenNotifId && newest.id !== lastSeenNotifId) {
-                        lastSeenNotifId = newest.id; appNotifications = data.notifications; safeSetLocal('salkhad_v4_notifs', appNotifications);
-                        if (devicePushEnabled) { playStrongAlertFeedback(newest.type === 'emergency'); showLivePushBanner(newest.title, newest.body); showRealOSNotification(newest.title, newest.body, newest.type === 'emergency'); }
-                    } else { lastSeenNotifId = newest.id; appNotifications = data.notifications; }
+                if (Array.isArray(data.notifications)) {
+                    const syncedNotifs = data.notifications.map(n => ({ ...n, read: readNotifIds.includes(n.id) }));
+                    const newest = syncedNotifs[0];
+                    if (newest && lastSeenNotifId && newest.id !== lastSeenNotifId) {
+                        lastSeenNotifId = newest.id; appNotifications = syncedNotifs; safeSetLocal('salkhad_v4_notifs', appNotifications);
+                        if (devicePushEnabled && !readNotifIds.includes(newest.id)) { playStrongAlertFeedback(newest.type === 'emergency'); showLivePushBanner(newest.title, newest.body); showRealOSNotification(newest.title, newest.body, newest.type === 'emergency'); }
+                    } else {
+                        if (newest) lastSeenNotifId = newest.id;
+                        appNotifications = syncedNotifs; safeSetLocal('salkhad_v4_notifs', appNotifications);
+                    }
+                } else if (data.notifsCount === 0 || data.updatedAt) {
+                    appNotifications = []; safeSetLocal('salkhad_v4_notifs', []);
                 }
             }
         }
@@ -162,7 +174,7 @@ function switchTab(tabId, navIndex) {
     if (tabId === 'home') title.innerText = 'صلخد الذكي';
     else if (tabId === 'notifications') {
         title.innerText = 'التنبيهات';
-        if (appNotifications.some(n => !n.read)) { appNotifications = appNotifications.map(n => ({ ...n, read: true })); safeSetLocal('salkhad_v4_notifs', appNotifications); renderNotifications(); }
+        markAllNotificationsRead(true);
     } else if (tabId === 'profile') title.innerText = isStaff() ? (isOwner() ? 'لوحة المالك' : 'لوحة المشرف') : 'حسابي';
     else if (tabId === 'offline') title.innerText = 'طوارئ وبلا إنترنت';
     const spot = document.getElementById('spotlight-indicator');
@@ -262,16 +274,19 @@ async function toggleDevicePushNotifications() {
     updatePushToggleUI();
 }
 function updatePushToggleUI() {
-    const btn = document.getElementById('push-toggle-btn'); if (!btn) return;
+    const btn = document.getElementById('push-toggle-btn');
+    const card = document.getElementById('push-prompt-card');
     const supported = 'Notification' in window;
+    const actuallyOn = devicePushEnabled && (!supported || Notification.permission === 'granted');
+    if (card) card.classList.toggle('hidden', actuallyOn);
+    if (!btn) return;
     if (supported && Notification.permission === 'denied') {
         btn.innerText = 'محظورة بالمتصفح';
         btn.className = 'shrink-0 bg-red-500/15 text-error px-3 py-2 rounded-xl text-xs font-bold';
         return;
     }
-    const actuallyOn = devicePushEnabled && (!supported || Notification.permission === 'granted');
-    btn.innerText = actuallyOn ? 'مفعّل ✓' : 'تفعيل الإشعارات';
-    btn.className = actuallyOn ? 'shrink-0 bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold' : 'shrink-0 bg-deep-forest text-emerald-300 px-3.5 py-2 rounded-xl text-xs font-bold';
+    btn.innerText = actuallyOn ? 'مفعّل ✓' : 'تفعيل';
+    btn.className = actuallyOn ? 'shrink-0 bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold' : 'shrink-0 bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold';
 }
 
 function copyTextSafe(text, toastMsg) {
@@ -371,9 +386,20 @@ function renderPulseAndDailyViews() {
 function renderNotifications() {
     const list = document.getElementById('notifications-list'), dot = document.getElementById('nav-notif-dot');
     if (dot) dot.style.display = appNotifications.some(n => !n.read) ? 'block' : 'none';
-    list.innerHTML = appNotifications.map(n => `<div class="emerald-card border-r-4 ${n.type === 'emergency' ? 'border-r-error' : 'border-r-emerald-500'} rounded-2xl p-4"><div class="flex justify-between items-center mb-1"><span class="font-extrabold text-xs ${n.type === 'emergency' ? 'text-error' : 'text-emerald-700 dark:text-emerald-300'}">${n.title}</span><span class="text-[10px] text-slate-400">${n.time}</span></div><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${n.body}</p></div>`).join('');
+    const canDel = isStaff() && (isOwner() || Boolean(authSession?.perms?.broadcast));
+    list.innerHTML = !appNotifications.length ? `<p class="text-xs text-slate-400 text-center py-6">لا توجد إشعارات حالياً.</p>` : appNotifications.map(n => `<div class="emerald-card border-r-4 ${n.type === 'emergency' ? 'border-r-error' : 'border-r-emerald-500'} rounded-2xl p-4"><div class="flex justify-between items-center gap-2 mb-1"><span class="font-extrabold text-xs ${n.type === 'emergency' ? 'text-error' : 'text-emerald-700 dark:text-emerald-300'}">${n.title}</span><div class="flex items-center gap-1.5 shrink-0"><span class="text-[10px] text-slate-400">${n.time}</span>${canDel ? `<button onclick="deleteNotificationItem('${n.id}')" class="p-1 rounded-lg bg-red-500/15 text-error" title="حذف الإشعار"><span class="material-symbols-outlined text-[15px]">delete</span></button>` : ''}</div></div><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${n.body}</p></div>`).join('');
 }
-function markAllNotificationsRead() { appNotifications = appNotifications.map(n => ({ ...n, read: true })); safeSetLocal('salkhad_v4_notifs', appNotifications); renderNotifications(); showToast('تم تحديد الكل كمقروء ✓'); }
+async function deleteNotificationItem(id) {
+    if (!isStaff()) return;
+    if (!confirm('هل تريد حذف هذا الإشعار من التطبيق للجميع؟')) return;
+    appNotifications = appNotifications.filter(n => n.id !== id);
+    safeSetLocal('salkhad_v4_notifs', appNotifications);
+    await pushPublicDataToCloud();
+    logStaffActivity('حذف إشعاراً من القائمة');
+    renderNotifications();
+    showToast('تم حذف الإشعار للجميع ✓');
+}
+function markAllNotificationsRead(silent = false) { appNotifications.forEach(n => { if (n.id && !readNotifIds.includes(n.id)) readNotifIds.push(n.id); }); readNotifIds = readNotifIds.slice(-100); safeSetLocal('salkhad_read_notif_ids', readNotifIds); appNotifications = appNotifications.map(n => ({ ...n, read: true })); safeSetLocal('salkhad_v4_notifs', appNotifications); renderNotifications(); if (!silent) showToast('تم تحديد الكل كمقروء ✓'); }
 
 function handleSalouhiSearch(q) {
     const box = document.getElementById('salouhi-results-box'), list = document.getElementById('salouhi-results-list'), cnt = document.getElementById('salouhi-results-count'), clr = document.getElementById('clear-search-btn'), clean = q.trim().toLowerCase();
@@ -800,10 +826,10 @@ function initApp() {
     userFavorites = safeGet('salkhad_favorites_v3', []);
     userVotedIds = safeGet('salkhad_voted_v3', []);
     devicePushEnabled = safeGet('salkhad_push_enabled', false) && (!('Notification' in window) || Notification.permission === 'granted');
-    if (appNotifications.length > 0) lastSeenNotifId = appNotifications[0].id;
+    appNotifications = appNotifications.map(n => ({ ...n, read: readNotifIds.includes(n.id) })); if (appNotifications.length > 0) lastSeenNotifId = appNotifications[0].id;
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '4.7';
+    const CURRENT_APP_VER = '5.1';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

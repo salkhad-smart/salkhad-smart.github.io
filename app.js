@@ -1,42 +1,33 @@
 const FIREBASE_API_KEY = "AIzaSyC4bB8WU0aUgUE6EDod0VtKO9ysnQVXLpI";
 const FIREBASE_DB_URL = "https://salkhad-smart-default-rtdb.firebaseio.com";
 const AUTH_BASE = "https://identitytoolkit.googleapis.com/v1";
+const SECURE_TOKEN_URL = "https://securetoken.googleapis.com/v1/token";
 
-const DEFAULT_ITEMS = [
-    { id: 'offer-1', category: 'offers', tag: 'عروض وحسومات', title: 'خصم 20% على اشتراك الشهر الأول في نادي القلعة (Gym)', location: 'صلخد - الشارع الرئيسي', phone: '0944889900', desc: 'عرض خاص لطلاب الجامعات والثانوية، يشمل برنامج تدريبي مجاني مع الكابتن.', status: 'approved', author: 'كابتن رامي', authorId: 'user-gym-coach', rating: 4.9, votes: 14, createdAt: 'عرض اليوم' },
-    { id: 'offer-2', category: 'offers', tag: 'عروض وحسومات', title: 'عرض العائلة من مطعم القلعة: فروج مشوي + مقبلات بسعر مخفض', location: 'صلخد - ساحة القلعة', phone: '0933665544', desc: 'التوصيل مجاني داخل أحياء مدينة صلخد عبر خدمة الدليفري.', status: 'approved', author: 'مطعم القلعة', authorId: 'user-rest-1', rating: 4.8, votes: 21, createdAt: 'عرض اليوم' },
-    { id: 'item-1', category: 'directory', tag: 'صيدلية', title: 'صيدلية الشفاء - مناوبة اليوم', location: 'صلخد - ساحة القلعة', phone: '016-752110', desc: 'مناوبة 24 ساعة، أدوية الأمراض المزمنة وحليب الأطفال.', status: 'approved', author: 'إدارة التطبيق', rating: 5.0, votes: 32, createdAt: 'محدث اليوم' },
-    { id: 'item-2', category: 'directory', tag: 'صيدلية', title: 'صيدلية الجبل', location: 'صلخد - شرقي القلعة', phone: '016-752340', desc: 'دوام يومي من 9 صباحاً حتى 9 مساءً، مستلزمات إسعافية.', status: 'approved', author: 'إدارة التطبيق', rating: 4.9, votes: 18, createdAt: 'موثق' },
-    { id: 'item-3', category: 'directory', tag: 'طبيب / عيادة', title: 'عيادة د. سامر الشوفي - داخلية وقلبية', location: 'صلخد - مقابل المركز الثقافي', phone: '0944112233', desc: 'تخطيط قلب وإيكو، يومياً من 10 صباحاً حتى 3 ظهراً.', status: 'approved', author: 'إدارة التطبيق', rating: 4.9, votes: 19, createdAt: 'موثق' },
-    { id: 'item-4', category: 'directory', tag: 'طبيب / عيادة', title: 'عيادة د. ريم الأطرش - طب أطفال', location: 'صلخد - الحي الغربي', phone: '0933556677', desc: 'متابعة حديثي الولادة واللقاحات، السبت إلى الخميس.', status: 'approved', author: 'إدارة التطبيق', rating: 4.9, votes: 23, createdAt: 'موثق' },
-    { id: 'item-tech-1', category: 'directory', tag: 'معلم صحية / كهربائي / صيانة أجهزة', title: 'أبو طارق - معلم صحية وكهرباء منازل وصيانة فورية', location: 'كافة أحياء صلخد', phone: '0988332211', desc: 'استجابة سريعة لأعطال المياه، السخانات، الكهرباء المنزلية والإنفرترات.', status: 'approved', author: 'أبو طارق', authorId: 'user-tech-1', rating: 4.9, votes: 27, createdAt: 'متاح الآن' },
-    { id: 'item-solar-1', category: 'directory', tag: 'طاقة شمسية وكهربائيات', title: 'ورشة النور للطاقة الشمسية والإنفرترات', location: 'صلخد - طريق الكراج', phone: '0988776655', desc: 'تركيب وصيانة منظومات الطاقة الشمسية والبطاريات مع كفالة صيانة.', status: 'approved', author: 'ورشة النور', rating: 4.8, votes: 17, createdAt: 'موثق' },
-    { id: 'item-gym-1', category: 'directory', tag: 'نادي رياضي / Gym', title: 'نادي القلعة الرياضي (Gym) للرشاقة وكمال الأجسام', location: 'صلخد - قرب المركز الثقافي', phone: '0944889900', desc: 'أجهزة حديثة، أوقات مخصصة للشباب وأوقات للسيدات.', status: 'approved', author: 'كابتن رامي', authorId: 'user-gym-coach', rating: 4.8, votes: 16, createdAt: 'موثق' },
-    { id: 'item-beauty-1', category: 'directory', tag: 'كوافير رجالي', title: 'صالون وكوافير الأناقة الرجالي', location: 'صلخد - ساحة القلعة', phone: '0933778899', desc: 'حلاقة رجالية وشبابية حديثة وتجهيز عرسان.', status: 'approved', author: 'وسيم (كوافير)', authorId: 'user-barber-1', rating: 4.9, votes: 11, createdAt: 'موثق' },
-    { id: 'item-beauty-2', category: 'directory', tag: 'كوافير نسائي', title: 'كوافير وصالون لمسة جمال النسائي', location: 'صلخد - الشارع الرئيسي', phone: '0988112244', desc: 'تصفيف شعر، صبغات، مكياج وتجهيز عرائس.', status: 'approved', author: 'مدام رنا', authorId: 'user-salon-2', rating: 4.9, votes: 18, createdAt: 'موثق' },
-    { id: 'item-13', category: 'transport', tag: 'سرافيس وباصات', title: 'خط سرافيس صلخد - السويداء (كراج صلخد)', location: 'كراج الانطلاق الرئيسي', phone: '016-751444', desc: 'الانطلاق كل 30 دقيقة من 6:30 صباحاً حتى 5:00 مساءً.', status: 'approved', author: 'إدارة الكراج', rating: 4.7, votes: 25, createdAt: 'محدث اليوم' },
-    { id: 'item-14', category: 'transport', tag: 'تكسي وتوصيل', title: 'مكتب تكسي القلعة - مناوبة 24 ساعة', location: 'صلخد - ساحة القلعة', phone: '0944556600', desc: 'طلبات داخل صلخد والقرى وسفرات السويداء ودمشق.', status: 'approved', author: 'مكتب القلعة', rating: 4.9, votes: 22, createdAt: 'متاح الآن' },
-    { id: 'item-15', category: 'transport', tag: 'دليفري طلبات', title: 'دليفري السريع - توصيل للمنازل خلال 20 دقيقة', location: 'كافة أحياء صلخد', phone: '0998877112', desc: 'توصيل أدوية، خبز، خضار، ومواد غذائية لباب البيت.', status: 'approved', author: 'دليفري السريع', rating: 5.0, votes: 31, createdAt: 'متاح الآن' },
-    { id: 'item-6', category: 'jobs', tag: 'تعليم ودورات', title: 'جلسات تقوية رياضيات (عاشر وحادي عشر)', location: 'صلخد - جانب الثانوية', phone: '0991234567', desc: 'شرح مبسط وحل نماذج امتحانية بإشراف مدرس مختص.', status: 'approved', author: 'أستاذ رياضيات', rating: 5.0, votes: 15, createdAt: 'موثق' },
-    { id: 'item-9', category: 'initiatives', tag: 'دواء متوفر / مطلوب', title: 'نداء تكافل دوائي: تبرع وتبادل أدوية مزمنة بإشراف صيدلي', location: 'صلخد', phone: '0933111222', desc: 'يمكن للأهالي والجهات الأهلية نشر الأدوية المتوفرة أو المطلوبة ونداءات التبرع بالدم هنا بالتنسيق المباشر مع الناشر.', status: 'approved', author: 'تكافل أهالي صلخد', rating: 5.0, votes: 18, createdAt: 'مبادرة أهلية' }
-];
+function esc(s) {
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function safeId(s) {
+    return String(s ?? '').replace(/[^a-zA-Z0-9_:-]/g, '');
+}
+
+const DEFAULT_ITEMS = [];
 
 const DEFAULT_EMERGENCY = [
-    { id: 'emg-1', title: 'مشفى صلخد الوطني', subtitle: 'قسم الإسعاف والطوارئ 24/7', phone: '016-751000', highlight: true },
-    { id: 'emg-2', title: 'فوج إطفاء صلخد / الدفاع المدني', subtitle: 'طوارئ الحرائق والإنقاذ', phone: '113', highlight: false },
-    { id: 'emg-3', title: 'الهلال الأحمر - فرع صلخد', subtitle: 'إسعاف الحالات الحرجة', phone: '133', highlight: false },
-    { id: 'emg-4', title: 'طوارئ الكهرباء والمياه - صلخد', subtitle: 'الإبلاغ عن الأعطال العامة', phone: '117', highlight: false }
+    { id: 'emg-1', title: 'الإسعاف والطوارئ', subtitle: 'رقم الطوارئ الرسمي', phone: '110', highlight: true },
+    { id: 'emg-2', title: 'الإطفاء / الدفاع المدني', subtitle: 'طوارئ الحرائق والإنقاذ', phone: '113', highlight: false },
+    { id: 'emg-3', title: 'الهلال الأحمر العربي السوري', subtitle: 'إسعاف الحالات الحرجة', phone: '133', highlight: false },
+    { id: 'emg-4', title: 'طوارئ الكهرباء', subtitle: 'الإبلاغ عن الأعطال العامة', phone: '117', highlight: false }
 ];
 
 const DEFAULT_PULSE = {
-    pharmacy: 'صيدلية الشفاء', pharmacyLoc: 'ساحة القلعة',
-    transport: 'السرافيس والتكاسي', transportSub: 'متوفر + دليفري',
-    water: 'الحي الشرقي', waterSub: 'اليوم 4:00 عصراً',
-    bread: 'من 7:00 صباحاً حتى 2:00 ظهراً',
-    tanker: 'متوفرة - تعبئة فورية بالأحياء',
-    gas: 'التوزيع حسب رسائل الدور',
-    amp: 'تحديث دوري حسب برنامج التقنين',
-    updatedAtTs: Date.now(),
+    pharmacy: 'بانتظار التحديث اليومي', pharmacyLoc: 'يحدّثه المشرف يومياً',
+    transport: 'بانتظار التحديث', transportSub: 'كراج صلخد والمواصلات',
+    water: 'بانتظار التحديث', waterSub: 'برنامج ضخ الأحياء',
+    bread: 'بانتظار التحديث اليومي',
+    tanker: 'بانتظار التحديث اليومي',
+    gas: 'بانتظار التحديث اليومي',
+    amp: 'بانتظار التحديث اليومي',
+    updatedAtTs: 0,
     updatedBy: 'إدارة صلخد الذكي'
 };
 
@@ -57,6 +48,28 @@ function isStaff() { return Boolean(authSession && authSession.idToken); }
 function isOwner() { return Boolean(authSession && authSession.role === 'owner'); }
 function authQuery() { return authSession && authSession.idToken ? `?auth=${encodeURIComponent(authSession.idToken)}` : ''; }
 
+async function ensureFreshToken() {
+    if (!authSession || !authSession.idToken) return false;
+    if (authSession.expiresAt && Date.now() < authSession.expiresAt) return true;
+    if (!authSession.refreshToken) return true;
+    try {
+        const res = await fetch(`${SECURE_TOKEN_URL}?key=${FIREBASE_API_KEY}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(authSession.refreshToken)}`
+        });
+        const data = await res.json();
+        if (!res.ok || !data.id_token) {
+            showToast('انتهت جلسة الإدارة، يرجى إعادة تسجيل الدخول لحفظ التعديلات', 'error');
+            return false;
+        }
+        authSession.idToken = data.id_token;
+        authSession.refreshToken = data.refresh_token || authSession.refreshToken;
+        authSession.expiresAt = Date.now() + (Number(data.expires_in || 3600) - 120) * 1000;
+        return true;
+    } catch (e) { return false; }
+}
+
 function applyDarkMode(isDark) {
     document.documentElement.classList.toggle('dark', isDark);
     const icon = document.getElementById('dark-mode-icon');
@@ -68,24 +81,38 @@ function toggleDarkMode() {
     showToast(next ? 'تم تفعيل الوضع الليلي 🌙' : 'تم التبديل للوضع النهاري ☀️');
 }
 
+let lastPublicWriteTs = 0;
 async function pushPublicDataToCloud() {
-    if (!isStaff()) return;
+    if (!isStaff()) return false;
+    if (!(await ensureFreshToken())) return false;
+    lastPublicWriteTs = Date.now();
     try {
         const res = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/public.json${authQuery()}`, {
             method: 'PUT', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ items: appItems, itemsCount: appItems.length, notifications: appNotifications, notifsCount: appNotifications.length, emergency: appEmergencyContacts, pulse: appCityPulse, updatedAt: Date.now() })
         });
         if (!res.ok) throw new Error('Auth/Rules rejected');
-        updateCloudBadge(true, 'تم الحفظ والمزامنة الآمنة ✓');
-    } catch (e) { updateCloudBadge(false, 'يرجى تجديد تسجيل الدخول ثم المحاولة'); }
+        lastPublicWriteTs = Date.now();
+        updateCloudBadge(true, 'تم الحفظ والمزامنة ✓');
+        return true;
+    } catch (e) {
+        updateCloudBadge(false, 'فشل الحفظ — تأكد من تسجيل الدخول وصلاحياتك');
+        showToast('تعذّر الحفظ على السحابة — أعد تسجيل الدخول', 'error');
+        return false;
+    }
 }
 
+let lastStaffMetaWriteTs = 0;
 async function pushStaffMetaToCloud() {
     if (!isStaff()) return;
+    if (!(await ensureFreshToken())) return;
+    lastStaffMetaWriteTs = Date.now();
     try {
-        await fetch(`${FIREBASE_DB_URL}/salkhad_v4/staff_meta.json${authQuery()}`, {
+        const res = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/staff_meta.json${authQuery()}`, {
             method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(appStaffMeta)
         });
+        if (!res.ok) showToast('تعذّر حفظ بيانات المشرفين — جدّد تسجيل الدخول', 'error');
+        lastStaffMetaWriteTs = Date.now();
     } catch (e) {}
 }
 
@@ -94,7 +121,7 @@ async function pullPublicFromCloud(silent = false) {
         const res = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/public.json`);
         if (res.ok) {
             const data = await res.json();
-            if (data) {
+            if (data && (Date.now() - lastPublicWriteTs > 4000)) {
                 if (Array.isArray(data.items)) {
                     appItems = data.items; safeSetLocal('salkhad_v4_items', appItems);
                 } else if (data.itemsCount === 0 || data.updatedAt) {
@@ -132,6 +159,7 @@ async function pullPublicFromCloud(silent = false) {
 
 async function pullPrivateStaffData() {
     if (!isStaff()) return;
+    if (!(await ensureFreshToken())) return;
     try {
         const [pRes, rRes, sRes] = await Promise.all([
             fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending.json${authQuery()}`),
@@ -140,7 +168,7 @@ async function pullPrivateStaffData() {
         ]);
         if (pRes.ok) { const pObj = await pRes.json(); appPendingItems = pObj ? Object.entries(pObj).map(([k, v]) => ({ ...v, _fbKey: k })).sort((a, b) => (b.ts || 0) - (a.ts || 0)) : []; }
         if (rRes.ok) { const rObj = await rRes.json(); appReports = rObj ? Object.entries(rObj).map(([k, v]) => ({ ...v, _fbKey: k })).sort((a, b) => (b.ts || 0) - (a.ts || 0)) : []; }
-        if (sRes.ok) { const sm = await sRes.json(); if (sm) appStaffMeta = { ...appStaffMeta, ...sm, moderators: Array.isArray(sm.moderators) ? sm.moderators : [], activityLog: Array.isArray(sm.activityLog) ? sm.activityLog : [] }; }
+        if (sRes.ok && (Date.now() - lastStaffMetaWriteTs > 5000)) { const sm = await sRes.json(); if (sm) appStaffMeta = { ...appStaffMeta, ...sm, moderators: Array.isArray(sm.moderators) ? sm.moderators : [], activityLog: Array.isArray(sm.activityLog) ? sm.activityLog : [] }; }
     } catch (e) {}
 }
 
@@ -410,7 +438,7 @@ function renderNotifications() {
     const canDel = isStaff() && (isOwner() || Boolean(authSession?.perms?.broadcast));
     list.innerHTML = !appNotifications.length ? `<p class="text-xs text-slate-400 text-center py-6">لا توجد إشعارات حالياً.</p>` : appNotifications.map(n => {
         const displayTime = n.ts ? formatArabicRelativeTime(n.ts, n.time) : (n.time || 'اليوم');
-        return `<div class="emerald-card border-r-4 ${n.type === 'emergency' ? 'border-r-error' : 'border-r-emerald-500'} rounded-2xl p-4"><div class="flex justify-between items-center gap-2 mb-1"><span class="font-extrabold text-xs ${n.type === 'emergency' ? 'text-error' : 'text-emerald-700 dark:text-emerald-300'}">${n.title}</span><div class="flex items-center gap-1.5 shrink-0"><span class="text-[10px] text-slate-400">${displayTime}</span>${canDel ? `<button onclick="deleteNotificationItem('${n.id}')" class="p-1 rounded-lg bg-red-500/15 text-error" title="حذف الإشعار"><span class="material-symbols-outlined text-[15px]">delete</span></button>` : ''}</div></div><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${n.body}</p></div>`;
+        return `<div class="emerald-card border-r-4 ${n.type === 'emergency' ? 'border-r-error' : 'border-r-emerald-500'} rounded-2xl p-4"><div class="flex justify-between items-center gap-2 mb-1"><span class="font-extrabold text-xs ${n.type === 'emergency' ? 'text-error' : 'text-emerald-700 dark:text-emerald-300'}">${esc(n.title)}</span><div class="flex items-center gap-1.5 shrink-0"><span class="text-[10px] text-slate-400">${esc(displayTime)}</span>${canDel ? `<button data-act="del-notif" data-id="${safeId(n.id)}" class="p-1 rounded-lg bg-red-500/15 text-error" title="حذف الإشعار"><span class="material-symbols-outlined text-[15px]">delete</span></button>` : ''}</div></div><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(n.body)}</p></div>`;
     }).join('');
 }
 async function deleteNotificationItem(id) {
@@ -432,21 +460,22 @@ function handleSalouhiSearch(q) {
     clr.classList.remove('hidden'); box.classList.remove('hidden');
     const matches = appItems.filter(i => i.title.toLowerCase().includes(clean) || i.desc.toLowerCase().includes(clean) || i.tag.toLowerCase().includes(clean) || i.location.toLowerCase().includes(clean));
     cnt.innerText = `${matches.length} نتيجة`;
-    list.innerHTML = matches.length === 0 ? `<div class="text-center py-3"><p class="text-xs text-slate-500 mb-2">لا توجد نتيجة لـ "${q}"</p><button onclick="openSubmitModal()" class="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-xl font-bold">+ أضف هذه الخدمة</button></div>` : matches.map(item => buildItemCardHTML(item)).join('');
+    list.innerHTML = matches.length === 0 ? `<div class="text-center py-3"><p class="text-xs text-slate-500 mb-2">لا توجد نتيجة لـ "${esc(q)}"</p><button onclick="openSubmitModal()" class="text-xs bg-emerald-600 text-white px-3 py-1.5 rounded-xl font-bold">+ أضف هذه الخدمة</button></div>` : matches.map(item => buildItemCardHTML(item)).join('');
 }
 function quickSearch(t) { document.getElementById('salouhi-search-input').value = t; handleSalouhiSearch(t); }
 function clearSalouhiSearch() { document.getElementById('salouhi-search-input').value = ''; handleSalouhiSearch(''); }
 function triggerSalouhiButton() { const v = document.getElementById('salouhi-search-input').value.trim(); v ? handleSalouhiSearch(v) : quickSearch('صيدلية'); }
 
 function buildItemCardHTML(item) {
-    const isFav = userFavorites.includes(item.id), hasPhone = item.phone && item.phone !== 'غير محدد', safeTitle = (item.title || '').replace(/'/g, "");
+    const sid = safeId(item.id);
+    const isFav = userFavorites.includes(item.id), hasPhone = item.phone && item.phone !== 'غير محدد';
     const canStaffDel = isStaff() && (isOwner() || Boolean(authSession?.perms?.approved));
     const isMyPost = Boolean(currentUser && ((item.authorId && item.authorId === currentUser.id) || (currentUser.name && currentUser.name !== 'زائر جديد' && item.author === currentUser.name)));
     if (!canStaffDel && myDeletedItemIds.includes(item.id)) return '';
     const deleteBtnHtml = canStaffDel
-        ? `<button onclick="confirmAndDeletePost('${item.id}', true)" class="bg-red-500/15 text-error px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1 mr-auto" title="حذف المنشور"><span class="material-symbols-outlined text-[14px]">delete</span><span>حذف</span></button>`
-        : (isMyPost ? `<button onclick="confirmAndDeletePost('${item.id}', false)" class="bg-red-500/15 text-error px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1 mr-auto" title="حذف منشوري"><span class="material-symbols-outlined text-[14px]">delete</span><span>حذف منشوري</span></button>` : '');
-    return `<div class="emerald-card p-4 rounded-2xl"><div class="flex justify-between items-start gap-2 mb-1.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full">${item.tag}</span><button onclick="upvoteItemRating('${item.id}')" class="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">⭐ ${item.rating || 4.9} (${item.votes || 5})</button></div><div class="flex items-center gap-0.5"><button onclick="toggleFavorite('${item.id}')" class="p-1 rounded-lg ${isFav ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'}"><span class="material-symbols-outlined text-[18px] ${isFav ? 'icon-filled' : ''}">favorite</span></button><button onclick="shareItemToWhatsApp('${item.id}')" class="p-1 rounded-lg text-slate-400 hover:text-emerald-500"><span class="material-symbols-outlined text-[18px]">share</span></button><button onclick="openReportModal('${item.id}', '${safeTitle}')" class="p-1 rounded-lg text-slate-400 hover:text-error" title="إبلاغ"><span class="material-symbols-outlined text-[17px]">flag</span></button></div></div><h4 class="font-extrabold text-sm mb-1">${item.title}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2.5">${item.desc}</p><div class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-emerald-500">location_on</span><span>${item.location} • <strong>${item.author || 'مواطن'}</strong></span></div><div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-500/15">${hasPhone ? `<button onclick="openWhatsAppChat('${item.phone}', '${safeTitle}')" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">chat</span><span>واتساب</span></button><button onclick="copyPhoneNumber('${item.phone}', '${safeTitle}')" class="bg-deep-forest text-emerald-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">call</span><span>${item.phone}</span></button>` : ''}<button onclick="openDirectMessageModal('${item.authorId || ''}', '${(item.author || 'صاحب الإعلان').replace(/'/g, '')}', '${safeTitle}')" class="bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">mail</span><span>رسالة</span></button>${deleteBtnHtml}</div></div>`;
+        ? `<button data-act="del-post-staff" data-id="${sid}" class="bg-red-500/15 text-error px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1 mr-auto" title="حذف المنشور"><span class="material-symbols-outlined text-[14px]">delete</span><span>حذف</span></button>`
+        : (isMyPost ? `<button data-act="del-post-user" data-id="${sid}" class="bg-red-500/15 text-error px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1 mr-auto" title="حذف منشوري"><span class="material-symbols-outlined text-[14px]">delete</span><span>حذف منشوري</span></button>` : '');
+    return `<div class="emerald-card p-4 rounded-2xl"><div class="flex justify-between items-start gap-2 mb-1.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full">${esc(item.tag)}</span><button data-act="upvote" data-id="${sid}" class="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">⭐ ${esc(item.rating || 4.9)} (${esc(item.votes || 5)})</button></div><div class="flex items-center gap-0.5"><button data-act="fav" data-id="${sid}" class="p-1 rounded-lg ${isFav ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'}"><span class="material-symbols-outlined text-[18px] ${isFav ? 'icon-filled' : ''}">favorite</span></button><button data-act="share" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-emerald-500"><span class="material-symbols-outlined text-[18px]">share</span></button><button data-act="report" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-error" title="إبلاغ"><span class="material-symbols-outlined text-[17px]">flag</span></button></div></div><h4 class="font-extrabold text-sm mb-1">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2.5">${esc(item.desc)}</p><div class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-emerald-500">location_on</span><span>${esc(item.location)} • <strong>${esc(item.author || 'مواطن')}</strong></span></div><div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-500/15">${hasPhone ? `<button data-act="wa" data-id="${sid}" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">chat</span><span>واتساب</span></button><button data-act="call" data-id="${sid}" class="bg-deep-forest text-emerald-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">call</span><span>${esc(item.phone)}</span></button>` : ''}<button data-act="dm-item" data-id="${sid}" class="bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">mail</span><span>رسالة</span></button>${deleteBtnHtml}</div></div>`;
 }
 
 function openSectionModal(section, presetFilter = 'الكل') {
@@ -504,7 +533,7 @@ function renderUserSubmissions() {
     const pub = appItems.filter(i => !myDeletedItemIds.includes(i.id) && (i.authorId === currentUser.id || (currentUser.name !== 'زائر جديد' && i.author === currentUser.name))).map(i => ({ ...i, _st: 'approved' }));
     const pend = myLocalSubmissions.filter(p => !pub.some(x => x.id === p.id)).map(i => ({ ...i, _st: 'pending' }));
     const all = [...pend, ...pub];
-    c.innerHTML = !all.length ? `<p class="text-xs text-slate-400 text-center py-2">لا توجد طلبات مرسلة من جهازك بعد.</p>` : all.map(item => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 flex justify-between items-center gap-2"><div class="min-w-0"><span class="text-xs font-bold block truncate">${item.title}</span><span class="text-[10px] text-slate-500">${item.tag} • ${item.location}</span></div><div class="flex items-center gap-1.5 shrink-0"><span class="text-[10px] font-bold px-2 py-1 rounded-full ${item._st === 'approved' ? 'bg-emerald-500/20 text-emerald-700' : 'bg-amber-500/20 text-amber-800'}">${item._st === 'approved' ? '✓ منشور' : '⏳ مراجعة'}</span><button onclick="${item._st === 'approved' ? `confirmAndDeletePost('${item.id}', ${isStaff() ? 'true' : 'false'})` : `deleteMyPendingPost('${item.id}')`}" class="p-1.5 rounded-xl bg-red-500/15 text-error" title="حذف"><span class="material-symbols-outlined text-[15px]">delete</span></button></div></div>`).join('');
+    c.innerHTML = !all.length ? `<p class="text-xs text-slate-400 text-center py-2">لا توجد طلبات مرسلة من جهازك بعد.</p>` : all.map(item => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 flex justify-between items-center gap-2"><div class="min-w-0"><span class="text-xs font-bold block truncate">${esc(item.title)}</span><span class="text-[10px] text-slate-500">${esc(item.tag)} • ${esc(item.location)}</span></div><div class="flex items-center gap-1.5 shrink-0"><span class="text-[10px] font-bold px-2 py-1 rounded-full ${item._st === 'approved' ? 'bg-emerald-500/20 text-emerald-700' : 'bg-amber-500/20 text-amber-800'}">${item._st === 'approved' ? '✓ منشور' : '⏳ مراجعة'}</span><button data-act="${item._st === 'approved' ? (isStaff() ? 'del-post-staff' : 'del-post-user') : 'del-my-pending'}" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-red-500/15 text-error" title="حذف"><span class="material-symbols-outlined text-[15px]">delete</span></button></div></div>`).join('');
 }
 
 function deleteMyPendingPost(id) {
@@ -538,7 +567,7 @@ function renderUserMessages() {
     document.getElementById('my-messages-count').innerText = myMsgs.length;
     c.innerHTML = !myMsgs.length ? `<p class="text-xs text-slate-400 text-center py-2">لا توجد رسائل حالياً.</p>` : myMsgs.map(m => {
         const mine = m.fromUserId === currentUser.id;
-        return `<div class="p-3 rounded-2xl ${mine ? 'bg-slate-500/10' : 'bg-emerald-500/10 border border-emerald-500/25'}"><div class="flex justify-between text-[11px] font-extrabold mb-0.5"><span>${mine ? '📤 إلى: ' + m.toName : '📥 من: ' + m.fromName}</span><span class="text-[10px] text-slate-400">${m.time}</span></div><p class="text-xs font-bold text-emerald-700 dark:text-emerald-300">${m.subject}</p><p class="text-xs text-slate-600 dark:text-slate-300">${m.body}</p>${!mine ? `<div class="mt-1.5 text-left"><button onclick="openDirectMessageModal('${m.fromUserId || ''}', '${(m.fromName || '').replace(/'/g, '')}', '${(m.subject || '').replace(/'/g, '')}')" class="text-[10px] bg-deep-forest text-emerald-300 px-2.5 py-1 rounded-lg font-bold">رد</button></div>` : ''}</div>`;
+        return `<div class="p-3 rounded-2xl ${mine ? 'bg-slate-500/10' : 'bg-emerald-500/10 border border-emerald-500/25'}"><div class="flex justify-between text-[11px] font-extrabold mb-0.5"><span>${mine ? '📤 إلى: ' + esc(m.toName) : '📥 من: ' + esc(m.fromName)}</span><span class="text-[10px] text-slate-400">${esc(m.time)}</span></div><p class="text-xs font-bold text-emerald-700 dark:text-emerald-300">${esc(m.subject)}</p><p class="text-xs text-slate-600 dark:text-slate-300">${esc(m.body)}</p>${!mine ? `<div class="mt-1.5 text-left"><button data-act="reply-msg" data-id="${safeId(m.id)}" class="text-[10px] bg-deep-forest text-emerald-300 px-2.5 py-1 rounded-lg font-bold">رد</button></div>` : ''}</div>`;
     }).join('');
 }
 function openDirectMessageModal(toId = '', toName = '', subj = '') { document.getElementById('dm-to-userid').value = toId; document.getElementById('dm-to-name').value = toName; document.getElementById('dm-subject').value = subj ? 'بخصوص: ' + subj : ''; document.getElementById('dm-body').value = ''; document.getElementById('direct-message-modal').classList.remove('hidden'); document.getElementById('direct-message-modal').classList.add('flex'); }
@@ -632,16 +661,9 @@ async function sendAdminPasswordReset() {
     if (!email || !email.includes('@')) { showAdminLoginError('اكتب بريدك الإلكتروني أولاً ثم اضغط على نسيت كلمة السر'); return; }
     hideAdminLoginError();
     try {
-        const res = await fetch(`${AUTH_BASE}/accounts:sendOobCode?key=${FIREBASE_API_KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestType: 'PASSWORD_RESET', email }) });
-        const data = await res.json();
-        if (!res.ok) {
-            const code = data?.error?.message || 'ERROR';
-            if (code.includes('EMAIL_NOT_FOUND')) showAdminLoginError('هذا البريد الإلكتروني غير مسجّل ضمن فريق الإدارة.');
-            else showAdminLoginError(`تعذّر إرسال الرابط (${code})`);
-            return;
-        }
-        showToast('تم إرسال رابط تعيين كلمة السر إلى بريدك الإلكتروني ✉️ تفقد البريد الوارد أو Spam.');
-    } catch (err) { showAdminLoginError('تعذّر الاتصال بالخادم — تأكد من اتصال الإنترنت وجرّب مجدداً.'); }
+        await fetch(`${AUTH_BASE}/accounts:sendOobCode?key=${FIREBASE_API_KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestType: 'PASSWORD_RESET', email }) });
+        showToast('إذا كان البريد مسجّلاً ضمن الإدارة فقد تم إرسال رابط إعادة التعيين إليه ✉️');
+    } catch (err) { showAdminLoginError('تعذّر الاتصال بالخادم — تأكد من الإنترنت وجرّب مجدداً.'); }
 }
 
 async function handleAdminLogin(e) {
@@ -668,14 +690,31 @@ async function handleAdminLogin(e) {
             }
             return;
         }
-        authSession = { idToken: data.idToken, email: data.email.toLowerCase(), uid: data.localId, role: 'owner', name: data.email.split('@')[0], perms: { pending: true, reports: true, daily: true, transport: true, emergency: true, approved: true, broadcast: true } };
+        const uid = data.localId;
+        const staffRes = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/staff/${encodeURIComponent(uid)}.json?auth=${encodeURIComponent(data.idToken)}`);
+        const staffRole = staffRes.ok ? await staffRes.json() : null;
+        if (staffRole !== 'owner' && staffRole !== 'mod') {
+            authSession = null;
+            showAdminLoginError('هذا الحساب غير مخوّل للدخول إلى لوحة الإدارة (تحقق من عقدة staff في قاعدة البيانات).');
+            return;
+        }
+        authSession = {
+            idToken: data.idToken,
+            refreshToken: data.refreshToken || '',
+            expiresAt: Date.now() + (Number(data.expiresIn || 3600) - 120) * 1000,
+            email: data.email.toLowerCase(),
+            uid,
+            role: staffRole === 'owner' ? 'owner' : 'moderator',
+            name: staffRole === 'owner' ? 'المالك' : data.email.split('@')[0],
+            perms: staffRole === 'owner'
+                ? { pending: true, reports: true, daily: true, transport: true, emergency: true, approved: true, broadcast: true }
+                : { pending: true, reports: true, daily: true, transport: true, approved: true }
+        };
         await pullPrivateStaffData();
-        if (!appStaffMeta.ownerEmail) { appStaffMeta.ownerEmail = authSession.email; await pushStaffMetaToCloud(); }
-        if (authSession.email === appStaffMeta.ownerEmail.toLowerCase()) { authSession.role = 'owner'; authSession.name = 'المالك'; }
-        else {
+        if (staffRole === 'mod') {
             const mod = (appStaffMeta.moderators || []).find(m => (m.email || '').toLowerCase() === authSession.email);
             if (mod && mod.active === false) { authSession = null; showAdminLoginError('حساب المشرف موقوف من المالك'); return; }
-            authSession.role = 'moderator'; authSession.name = mod ? mod.name : authSession.email.split('@')[0]; authSession.perms = mod ? mod.perms : { pending: true, reports: true, daily: true, transport: true, approved: true };
+            if (mod) { authSession.name = mod.name; authSession.perms = mod.perms || authSession.perms; }
         }
         document.getElementById('admin-pin-input').value = ''; hideAdminLoginError(); closeAdminLoginModal();
         document.getElementById('admin-dashboard-panel').classList.remove('hidden');
@@ -735,13 +774,16 @@ async function updateStaffDirective() {
 }
 async function addNewModerator() {
     if (!isOwner()) return;
-    const name = document.getElementById('new-mod-name').value.trim(), email = document.getElementById('new-mod-email').value.trim().toLowerCase(), password = document.getElementById('new-mod-pin').value.trim(), roleLabel = document.getElementById('new-mod-role').value.trim() || 'مشرف مجتمعي';
-    if (!name || !email || password.length < 6) { showToast('أدخل الاسم والإيميل وكلمة سر (6 خانات+)', 'error'); return; }
-    try { await fetch(`${AUTH_BASE}/accounts:signUp?key=${FIREBASE_API_KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password, returnSecureToken: false }) }); } catch (err) {}
+    const name = document.getElementById('new-mod-name').value.trim(), email = document.getElementById('new-mod-email').value.trim().toLowerCase(), roleLabel = document.getElementById('new-mod-role').value.trim() || 'مشرف مجتمعي';
+    if (!name || !email || !email.includes('@')) { showToast('أدخل اسم المشرف وبريده الإلكتروني المسجّل في Firebase', 'error'); return; }
+    lastStaffMetaWriteTs = Date.now();
     const perms = { pending: document.getElementById('perm-pending').checked, reports: true, daily: document.getElementById('perm-daily').checked, transport: document.getElementById('perm-transport').checked, approved: document.getElementById('perm-approved').checked, emergency: document.getElementById('perm-emergency').checked, broadcast: document.getElementById('perm-broadcast').checked };
-    appStaffMeta.moderators = [{ id: 'mod-' + Date.now(), name, email, roleLabel, perms, active: true }, ...(appStaffMeta.moderators || []).filter(m => m.email !== email)];
+    appStaffMeta.moderators = [{ id: 'mod-' + Date.now(), name, email, roleLabel, perms, active: true }, ...(appStaffMeta.moderators || []).filter(m => (m.email || '').toLowerCase() !== email)];
+    appStaffMeta.activityLog = [{ id: 'log-' + Date.now(), actor: authSession.name, role: authSession.role, action: `أضاف المشرف: ${name}`, time: new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' }) }, ...(appStaffMeta.activityLog || [])].slice(0, 40);
     ['new-mod-name', 'new-mod-email', 'new-mod-pin', 'new-mod-role'].forEach(id => document.getElementById(id).value = '');
-    await pushStaffMetaToCloud(); logStaffActivity(`أضاف المشرف: ${name}`); renderOwnerManagementPanel(); showToast(`تمت إضافة المشرف "${name}" بأمان 🔒`);
+    renderOwnerManagementPanel();
+    await pushStaffMetaToCloud();
+    showToast(`تمت إضافة المشرف "${name}" وحفظه بالقائمة ✓`);
 }
 async function toggleModeratorActive(id) { const m = (appStaffMeta.moderators || []).find(x => x.id === id); if (!m) return; m.active = m.active === false ? true : false; await pushStaffMetaToCloud(); renderOwnerManagementPanel(); }
 async function deleteModerator(id) { appStaffMeta.moderators = (appStaffMeta.moderators || []).filter(x => x.id !== id); await pushStaffMetaToCloud(); renderOwnerManagementPanel(); }
@@ -749,15 +791,15 @@ async function deleteModerator(id) { appStaffMeta.moderators = (appStaffMeta.mod
 function renderOwnerManagementPanel() {
     const list = document.getElementById('owner-moderators-list'), cnt = document.getElementById('owner-mods-count'), logEl = document.getElementById('owner-activity-log'), mods = appStaffMeta.moderators || [];
     if (cnt) cnt.innerText = mods.length;
-    if (list) list.innerHTML = !mods.length ? `<p class="text-xs text-slate-400 text-center py-2">لا يوجد مشرفون بعد.</p>` : mods.map(m => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 flex justify-between items-center gap-2"><div><strong class="text-xs">${m.name}</strong> <span class="text-[10px] px-2 py-0.5 rounded-full ${m.active !== false ? 'bg-emerald-500/20 text-emerald-700' : 'bg-red-100 text-error'}">${m.active !== false ? 'نشط' : 'موقوف'}</span><span class="text-[10px] text-slate-500 block">${m.email} • ${m.roleLabel}</span></div><div class="flex gap-1"><button onclick="toggleModeratorActive('${m.id}')" class="p-1.5 rounded-xl bg-amber-500/15 text-amber-700"><span class="material-symbols-outlined text-[16px]">${m.active !== false ? 'pause_circle' : 'play_circle'}</span></button><button onclick="deleteModerator('${m.id}')" class="p-1.5 rounded-xl bg-red-500/15 text-error"><span class="material-symbols-outlined text-[16px]">delete</span></button></div></div>`).join('');
-    if (logEl) { const logs = appStaffMeta.activityLog || []; logEl.innerHTML = !logs.length ? `<p class="text-[11px] text-slate-400 text-center py-2">لا نشاطات بعد.</p>` : logs.map(l => `<div class="p-2 rounded-xl bg-slate-500/10 text-[11px] flex justify-between gap-2"><span><strong>${l.role === 'owner' ? '👑' : '🛡️'} ${l.actor}:</strong> ${l.action}</span><span class="text-[10px] text-slate-400 shrink-0">${l.time}</span></div>`).join(''); }
+    if (list) list.innerHTML = !mods.length ? `<p class="text-xs text-slate-400 text-center py-2">لا يوجد مشرفون بعد.</p>` : mods.map(m => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 flex justify-between items-center gap-2"><div><strong class="text-xs">${esc(m.name)}</strong> <span class="text-[10px] px-2 py-0.5 rounded-full ${m.active !== false ? 'bg-emerald-500/20 text-emerald-700' : 'bg-red-100 text-error'}">${m.active !== false ? 'نشط' : 'موقوف'}</span><span class="text-[10px] text-slate-500 block">${esc(m.email)} • ${esc(m.roleLabel)}</span></div><div class="flex gap-1"><button data-act="toggle-mod" data-id="${safeId(m.id)}" class="p-1.5 rounded-xl bg-amber-500/15 text-amber-700"><span class="material-symbols-outlined text-[16px]">${m.active !== false ? 'pause_circle' : 'play_circle'}</span></button><button data-act="del-mod" data-id="${safeId(m.id)}" class="p-1.5 rounded-xl bg-red-500/15 text-error"><span class="material-symbols-outlined text-[16px]">delete</span></button></div></div>`).join('');
+    if (logEl) { const logs = appStaffMeta.activityLog || []; logEl.innerHTML = !logs.length ? `<p class="text-[11px] text-slate-400 text-center py-2">لا نشاطات بعد.</p>` : logs.map(l => `<div class="p-2 rounded-xl bg-slate-500/10 text-[11px] flex justify-between gap-2"><span><strong>${l.role === 'owner' ? '👑' : '🛡️'} ${esc(l.actor)}:</strong> ${esc(l.action)}</span><span class="text-[10px] text-slate-400 shrink-0">${esc(l.time)}</span></div>`).join(''); }
 }
 
 function renderAdminLists() {
     const pCont = document.getElementById('admin-pending-container'), rCont = document.getElementById('admin-reports-container'), aCont = document.getElementById('admin-approved-container');
-    pCont.innerHTML = !appPendingItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد طلبات معلقة حالياً ✓</p>` : appPendingItems.map(item => `<div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30"><div class="flex justify-between text-[10px] mb-1"><span class="font-bold text-amber-800 dark:text-amber-300">${item.tag}</span><span>${item.author}</span></div><h4 class="font-extrabold text-sm">${item.title}</h4><p class="text-xs text-slate-600 dark:text-slate-300 my-1">${item.desc}</p><div class="text-[11px] bg-white/70 dark:bg-deep-forest rounded-xl p-2 mb-2.5"><strong>التوثيق السري (للمشرفين فقط):</strong> ${item.identityProof || 'غير مرفق'}</div><div class="flex gap-2"><button onclick="adminApprovePending('${item._fbKey}')" class="flex-1 bg-emerald-600 text-white py-2 rounded-xl text-xs font-bold">موافقة ونشر + رسالة دعم</button><button onclick="adminRejectPending('${item._fbKey}')" class="px-3 bg-red-100 text-error py-2 rounded-xl text-xs font-bold">رفض</button></div></div>`).join('');
-    rCont.innerHTML = !appReports.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد بلاغات حالياً ✓</p>` : appReports.map(r => `<div class="p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs space-y-1"><div class="flex justify-between font-bold text-error"><span>🚩 ${r.reason}</span><span class="text-[10px] text-slate-400">${r.time}</span></div><p class="font-bold">على إعلان: ${r.itemTitle}</p>${r.notes ? `<p>${r.notes}</p>` : ''}<div class="flex gap-2 pt-1.5"><button onclick="adminDeleteItem('${r.itemId}'); dismissReport('${r._fbKey}');" class="flex-1 bg-error text-white py-1.5 rounded-xl text-[11px] font-bold">حذف الإعلان</button><button onclick="dismissReport('${r._fbKey}')" class="px-3 bg-slate-200 dark:bg-slate-800 py-1.5 rounded-xl text-[11px] font-bold">إغلاق البلاغ</button></div></div>`).join('');
-    aCont.innerHTML = appItems.map(item => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 flex justify-between items-center gap-2"><div><span class="text-[10px] text-emerald-600 font-bold">${item.tag}</span><h5 class="font-bold text-xs">${item.title}</h5></div><div class="flex gap-1"><button onclick="openEditItemModal('${item.id}')" class="p-1.5 rounded-xl bg-amber-500/15 text-amber-700"><span class="material-symbols-outlined text-[16px]">edit</span></button><button onclick="adminDeleteItem('${item.id}')" class="p-1.5 rounded-xl bg-red-500/15 text-error"><span class="material-symbols-outlined text-[16px]">delete</span></button></div></div>`).join('');
+    pCont.innerHTML = !appPendingItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد طلبات معلقة حالياً ✓</p>` : appPendingItems.map(item => `<div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30"><div class="flex justify-between text-[10px] mb-1"><span class="font-bold text-amber-800 dark:text-amber-300">${esc(item.tag)}</span><span>${esc(item.author)}</span></div><h4 class="font-extrabold text-sm">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 my-1">${esc(item.desc)}</p><div class="text-[11px] bg-white/70 dark:bg-deep-forest rounded-xl p-2 mb-2.5"><strong>التوثيق السري (للمشرفين فقط):</strong> ${esc(item.identityProof || 'غير مرفق')}</div><div class="flex gap-2"><button data-act="approve-pending" data-key="${safeId(item._fbKey)}" class="flex-1 bg-emerald-600 text-white py-2 rounded-xl text-xs font-bold">موافقة ونشر + رسالة دعم</button><button data-act="reject-pending" data-key="${safeId(item._fbKey)}" class="px-3 bg-red-100 text-error py-2 rounded-xl text-xs font-bold">رفض</button></div></div>`).join('');
+    rCont.innerHTML = !appReports.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد بلاغات حالياً ✓</p>` : appReports.map(r => `<div class="p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs space-y-1"><div class="flex justify-between font-bold text-error"><span>🚩 ${esc(r.reason)}</span><span class="text-[10px] text-slate-400">${esc(r.time)}</span></div><p class="font-bold">على إعلان: ${esc(r.itemTitle)}</p>${r.notes ? `<p>${esc(r.notes)}</p>` : ''}<div class="flex gap-2 pt-1.5"><button data-act="del-reported" data-id="${safeId(r.itemId)}" data-key="${safeId(r._fbKey)}" class="flex-1 bg-error text-white py-1.5 rounded-xl text-[11px] font-bold">حذف الإعلان</button><button data-act="dismiss-report" data-key="${safeId(r._fbKey)}" class="px-3 bg-slate-200 dark:bg-slate-800 py-1.5 rounded-xl text-[11px] font-bold">إغلاق البلاغ</button></div></div>`).join('');
+    aCont.innerHTML = !appItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد منشورات بعد.</p>` : appItems.map(item => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 flex justify-between items-center gap-2"><div><span class="text-[10px] text-emerald-600 font-bold">${esc(item.tag)}</span><h5 class="font-bold text-xs">${esc(item.title)}</h5></div><div class="flex gap-1"><button data-act="edit-item" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-amber-500/15 text-amber-700"><span class="material-symbols-outlined text-[16px]">edit</span></button><button data-act="del-post-staff" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-red-500/15 text-error"><span class="material-symbols-outlined text-[16px]">delete</span></button></div></div>`).join('');
 }
 
 async function adminApprovePending(fbKey) {
@@ -788,9 +830,9 @@ async function adminAddTransportUpdate() {
 }
 function renderEmergencyViews() {
     const m = document.getElementById('modal-emergency-list'), o = document.getElementById('offline-emergency-list'), a = document.getElementById('admin-emergency-list');
-    if (m) m.innerHTML = appEmergencyContacts.map(c => `<button onclick="copyPhoneNumber('${c.phone}','${c.title}')" class="w-full p-3 rounded-2xl ${c.highlight ? 'bg-red-500/10 text-error' : 'bg-slate-500/10'} text-right flex justify-between items-center"><div><strong class="text-xs block">${c.title}</strong><span class="text-[10px] opacity-75">${c.subtitle}</span></div><strong class="text-sm">${c.phone}</strong></button>`).join('');
-    if (o) o.innerHTML = appEmergencyContacts.map(c => `<div class="bg-white/10 rounded-2xl p-3.5 flex justify-between items-center"><div><strong class="text-sm block">${c.title}</strong><span class="text-[11px] text-gray-300">${c.subtitle}</span></div><button onclick="copyPhoneNumber('${c.phone}','${c.title}')" class="bg-emerald-accent text-deep-forest px-3 py-1.5 rounded-xl font-extrabold text-xs">${c.phone}</button></div>`).join('');
-    if (a) a.innerHTML = appEmergencyContacts.map(c => `<div class="p-2.5 rounded-xl bg-emerald-500/5 flex justify-between items-center text-xs"><span><strong>${c.title}</strong> (${c.phone})</span><div class="flex gap-1"><button onclick="editEmergencyContact('${c.id}')" class="text-amber-600 p-1"><span class="material-symbols-outlined text-[16px]">edit</span></button><button onclick="deleteEmergencyContact('${c.id}')" class="text-error p-1"><span class="material-symbols-outlined text-[16px]">delete</span></button></div></div>`).join('');
+    if (m) m.innerHTML = appEmergencyContacts.map(c => `<button data-act="call-emg" data-id="${safeId(c.id)}" class="w-full p-3 rounded-2xl ${c.highlight ? 'bg-red-500/10 text-error' : 'bg-slate-500/10'} text-right flex justify-between items-center"><div><strong class="text-xs block">${esc(c.title)}</strong><span class="text-[10px] opacity-75">${esc(c.subtitle)}</span></div><strong class="text-sm">${esc(c.phone)}</strong></button>`).join('');
+    if (o) o.innerHTML = appEmergencyContacts.map(c => `<div class="bg-white/10 rounded-2xl p-3.5 flex justify-between items-center"><div><strong class="text-sm block">${esc(c.title)}</strong><span class="text-[11px] text-gray-300">${esc(c.subtitle)}</span></div><button data-act="call-emg" data-id="${safeId(c.id)}" class="bg-emerald-accent text-deep-forest px-3 py-1.5 rounded-xl font-extrabold text-xs">${esc(c.phone)}</button></div>`).join('');
+    if (a) a.innerHTML = appEmergencyContacts.map(c => `<div class="p-2.5 rounded-xl bg-emerald-500/5 flex justify-between items-center text-xs"><span><strong>${esc(c.title)}</strong> (${esc(c.phone)})</span><div class="flex gap-1"><button data-act="edit-emg" data-id="${safeId(c.id)}" class="text-amber-600 p-1"><span class="material-symbols-outlined text-[16px]">edit</span></button><button data-act="del-emg" data-id="${safeId(c.id)}" class="text-error p-1"><span class="material-symbols-outlined text-[16px]">delete</span></button></div></div>`).join('');
 }
 function editEmergencyContact(id) { const c = appEmergencyContacts.find(x => x.id === id); if (!c) return; document.getElementById('emg-edit-id').value = c.id; document.getElementById('emg-title').value = c.title; document.getElementById('emg-subtitle').value = c.subtitle; document.getElementById('emg-phone').value = c.phone; }
 function resetEmergencyForm() { ['emg-edit-id', 'emg-title', 'emg-subtitle', 'emg-phone'].forEach(id => document.getElementById(id).value = ''); }
@@ -853,7 +895,7 @@ function initApp() {
     appNotifications = appNotifications.map(n => ({ ...n, read: readNotifIds.includes(n.id) })); if (appNotifications.length > 0) lastSeenNotifId = appNotifications[0].id;
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '5.3';
+    const CURRENT_APP_VER = '6.0';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});
@@ -879,3 +921,41 @@ function initApp() {
     }
 }
 initApp();
+
+document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    const act = btn.dataset.act, id = btn.dataset.id || '', key = btn.dataset.key || '';
+    if (act === 'del-notif') { deleteNotificationItem(id); return; }
+    if (act === 'upvote') { upvoteItemRating(id); return; }
+    if (act === 'fav') { toggleFavorite(id); return; }
+    if (act === 'share') { shareItemToWhatsApp(id); return; }
+    if (act === 'del-post-staff') { confirmAndDeletePost(id, true); return; }
+    if (act === 'del-post-user') { confirmAndDeletePost(id, false); return; }
+    if (act === 'del-my-pending') { deleteMyPendingPost(id); return; }
+    if (act === 'edit-item') { openEditItemModal(id); return; }
+    if (act === 'approve-pending') { adminApprovePending(key); return; }
+    if (act === 'reject-pending') { adminRejectPending(key); return; }
+    if (act === 'del-reported') { adminDeleteItem(id); dismissReport(key); return; }
+    if (act === 'dismiss-report') { dismissReport(key); return; }
+    if (act === 'toggle-mod') { toggleModeratorActive(id); return; }
+    if (act === 'del-mod') { deleteModerator(id); return; }
+    if (act === 'edit-emg') { editEmergencyContact(id); return; }
+    if (act === 'del-emg') { deleteEmergencyContact(id); return; }
+    if (act === 'call-emg') {
+        const c = appEmergencyContacts.find(x => safeId(x.id) === id);
+        if (c) copyPhoneNumber(c.phone, c.title);
+        return;
+    }
+    if (act === 'reply-msg') {
+        const m = appMessages.find(x => safeId(x.id) === id);
+        if (m) openDirectMessageModal(m.fromUserId || '', m.fromName || '', m.subject || '');
+        return;
+    }
+    const item = appItems.find(x => safeId(x.id) === id);
+    if (!item) return;
+    if (act === 'report') openReportModal(item.id, item.title || '');
+    else if (act === 'wa') openWhatsAppChat(item.phone, item.title || '');
+    else if (act === 'call') copyPhoneNumber(item.phone, item.title || '');
+    else if (act === 'dm-item') openDirectMessageModal(item.authorId || '', item.author || 'صاحب الإعلان', item.title || '');
+});

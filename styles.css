@@ -18,7 +18,19 @@ body {
     -webkit-tap-highlight-color: transparent;
     transition: background-color 0.25s ease, color 0.25s ease;
 }
-.material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; vertical-align: middle; }
+.material-symbols-outlined {
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    line-height: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    vertical-align: middle;
+    flex-shrink: 0;
+    transition: opacity 0.15s ease;
+}
+html:not(.icons-ready) .material-symbols-outlined { opacity: 0; }
 .icon-filled { font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24; }
 .emerald-card { background: var(--card-bg); border: 1px solid var(--card-border); box-shadow: 0 4px 18px rgba(15, 28, 25, 0.05); transition: all 0.22s ease; }
 .emerald-card:hover { border-color: rgba(16, 185, 129, 0.45); }

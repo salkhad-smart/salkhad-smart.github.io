@@ -121,7 +121,7 @@ async function pullPublicFromCloud(silent = false) {
         const res = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/public.json`);
         if (res.ok) {
             const data = await res.json();
-            if (data && (Date.now() - lastPublicWriteTs > 4000)) {
+            if (data && (Date.now() - lastPublicWriteTs > 8000)) {
                 if (Array.isArray(data.items)) {
                     appItems = data.items; safeSetLocal('salkhad_v4_items', appItems);
                 } else if (data.itemsCount === 0 || data.updatedAt) {
@@ -804,12 +804,23 @@ function renderAdminLists() {
 
 async function adminApprovePending(fbKey) {
     const t = appPendingItems.find(i => i._fbKey === fbKey); if (!t) return;
-    appItems.unshift({ id: t.id, category: t.category, tag: t.tag, title: t.title, location: t.location, phone: t.phone, desc: t.desc, status: 'approved', author: t.author, authorId: t.authorId || '', rating: 5.0, votes: 1, createdAt: 'تمت الموافقة الآن' });
-    appPendingItems = appPendingItems.filter(i => i._fbKey !== fbKey); safeSetLocal('salkhad_v4_items', appItems);
-    try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending/${fbKey}.json${authQuery()}`, { method: 'DELETE' }); } catch (e) {}
+    lastPublicWriteTs = Date.now();
+    const newItem = { id: t.id || ('item-' + Date.now()), category: t.category || 'directory', tag: t.tag || 'خدمات عامة', title: t.title, location: t.location || 'صلخد', phone: t.phone || 'غير محدد', desc: t.desc || '', status: 'approved', author: t.author || 'مواطن', authorId: t.authorId || '', rating: 5.0, votes: 1, createdAt: 'تمت الموافقة الآن' };
+    appItems.unshift(newItem);
+    safeSetLocal('salkhad_v4_items', appItems);
+    const saved = await pushPublicDataToCloud();
+    if (!saved) {
+        appItems = appItems.filter(i => i.id !== newItem.id);
+        safeSetLocal('salkhad_v4_items', appItems);
+        showToast('لم يتم حفظ الموافقة — تأكد من الإنترنت أو أعد تسجيل الدخول', 'error');
+        return;
+    }
+    appPendingItems = appPendingItems.filter(i => i._fbKey !== fbKey);
+    try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending/${encodeURIComponent(fbKey)}.json${authQuery()}`, { method: 'DELETE' }); } catch (e) {}
     const supportMsg = { id: 'msg-approve-' + Date.now(), ts: Date.now(), fromUserId: 'support-team', fromName: 'فريق دعم صلخد الذكي', toUserId: t.authorId || '', toName: t.author || 'مواطن', subject: `إخطار بالموافقة على منشورك: ${t.title}`, body: `مرحباً ${t.author || ''}، تمت الموافقة على منشورك (${t.title}) وأصبح الآن منشوراً لجميع أهالي صلخد. نتمنى لك كل التوفيق!`, time: 'الآن' };
     try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/messages.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(supportMsg) }); } catch (e) {}
-    logStaffActivity(`وافق على نشر: ${t.title}`); await pushPublicDataToCloud(); updateAllViews();
+    logStaffActivity(`وافق على نشر: ${t.title}`);
+    updateAllViews();
     triggerDevicePushNotification(`إضافة جديدة: ${t.tag}`, `تم نشر "${t.title}" في صلخد الذكي.`);
 }
 async function adminRejectPending(fbKey) { appPendingItems = appPendingItems.filter(i => i._fbKey !== fbKey); try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending/${fbKey}.json${authQuery()}`, { method: 'DELETE' }); } catch (e) {} logStaffActivity('رفض طلباً معلقاً'); updateAllViews(); showToast('تم رفض الطلب', 'warning'); }
@@ -895,7 +906,7 @@ function initApp() {
     appNotifications = appNotifications.map(n => ({ ...n, read: readNotifIds.includes(n.id) })); if (appNotifications.length > 0) lastSeenNotifId = appNotifications[0].id;
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '6.0';
+    const CURRENT_APP_VER = '6.2';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

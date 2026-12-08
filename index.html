@@ -7,8 +7,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes"/>
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
     <meta name="apple-mobile-web-app-title" content="صلخد الذكي"/>
-    <link rel="icon" type="image/png" href="./favicon.png?v=6.5"/>
-    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=6.5"/>
+    <link rel="icon" type="image/png" href="./favicon.png?v=6.6"/>
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=6.6"/>
     <title>صلخد الذكي - دليلك اليومي لخدمات المدينة</title>
     <script src="https://cdn.tailwindcss.com/3.4.17?plugins=forms,container-queries"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com"/>
@@ -18,14 +18,14 @@
     <script>if(document.fonts&&document.fonts.load){document.fonts.load('24px "Material Symbols Outlined"').then(function(){document.documentElement.classList.add('icons-ready');}).catch(function(){document.documentElement.classList.add('icons-ready');});setTimeout(function(){if(document.fonts.check('24px "Material Symbols Outlined"'))document.documentElement.classList.add('icons-ready');},2500);}else{document.documentElement.classList.add('icons-ready');}</script>
     <script>tailwind.config={darkMode:"class",theme:{extend:{colors:{"emerald-accent":"#10b981","deep-forest":"#0f1c19","deep-slate":"#162622","error":"#dc2626"},fontFamily:{sans:["Tajawal","sans-serif"]}}}};</script>
     <link rel="manifest" href="./manifest.json"/>
-    <link rel="stylesheet" href="./styles.css?v=6.5"/>
+    <link rel="stylesheet" href="./styles.css?v=6.6"/>
 </head>
 <body class="overflow-x-hidden">
     <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
     <header class="bg-white/90 dark:bg-[#0d1815]/90 backdrop-blur-xl fixed top-0 w-full z-40 shadow-sm h-16 flex flex-row-reverse justify-between items-center px-4 border-b border-emerald-500/15">
         <div class="flex items-center gap-2.5">
             <div class="text-left"><div class="flex items-center gap-1.5 justify-end"><span id="admin-status-chip" class="hidden text-[10px] bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-full font-bold">👑 المالك</span><span id="header-title" class="font-extrabold tracking-tight text-deep-forest dark:text-emerald-50 text-lg">صلخد الذكي</span></div><p class="text-[10px] text-slate-400 -mt-1">دليلك اليومي لخدمات المدينة</p></div>
-            <div onclick="handleSecretLogoTap()" class="w-10 h-10 rounded-full border-2 border-emerald-accent shadow-sm bg-deep-forest flex items-center justify-center cursor-pointer active:scale-90 transition-transform relative select-none"><img src="./icon-192.png?v=6.5" alt="صلخد الذكي" class="w-full h-full object-cover rounded-full"/><span id="header-pending-dot" class="hidden absolute -top-0.5 -right-0.5 w-3 h-3 bg-amber-400 border-2 border-white rounded-full"></span></div>
+            <div onclick="handleSecretLogoTap()" class="w-10 h-10 rounded-full border-2 border-emerald-accent shadow-sm bg-deep-forest flex items-center justify-center cursor-pointer active:scale-90 transition-transform relative select-none"><img src="./icon-192.png?v=6.6" alt="صلخد الذكي" class="w-full h-full object-cover rounded-full"/><span id="header-pending-dot" class="hidden absolute -top-0.5 -right-0.5 w-3 h-3 bg-amber-400 border-2 border-white rounded-full"></span></div>
         </div>
         <div class="flex items-center gap-1.5">
             <button onclick="toggleDarkMode()" title="الوضع الليلي" class="w-9 h-9 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 flex items-center justify-center"><span id="dark-mode-icon" class="material-symbols-outlined text-[19px]">dark_mode</span></button>
@@ -50,14 +50,14 @@
                     <button onclick="openSectionModal('transport')" class="flex flex-col items-center gap-1 shrink-0"><div class="story-ring rounded-full"><div class="w-14 h-14 rounded-full bg-white dark:bg-deep-forest flex items-center justify-center text-sky-600"><span class="material-symbols-outlined text-[26px]">local_taxi</span></div></div><span class="text-[11px] font-bold">تكاسي وسرافيس</span></button>
                     <button onclick="openDailyPricesModal()" class="flex flex-col items-center gap-1 shrink-0"><div class="story-ring rounded-full"><div class="w-14 h-14 rounded-full bg-white dark:bg-deep-forest flex items-center justify-center text-teal-600"><span class="material-symbols-outlined text-[26px]">water_drop</span></div></div><span class="text-[11px] font-bold">مياه وخبز</span></button>
                     <button onclick="openSectionModal('directory', 'معلم صحية / كهربائي / صيانة أجهزة')" class="flex flex-col items-center gap-1 shrink-0"><div class="story-ring rounded-full"><div class="w-14 h-14 rounded-full bg-white dark:bg-deep-forest flex items-center justify-center text-orange-600"><span class="material-symbols-outlined text-[26px]">handyman</span></div></div><span class="text-[11px] font-bold">بدي معلم الآن</span></button>
-                    <button onclick="fetchRealSalkhadWeather(true)" class="flex flex-col items-center gap-1 shrink-0"><div class="story-ring rounded-full"><div class="w-14 h-14 rounded-full bg-white dark:bg-deep-forest flex items-center justify-center text-indigo-600"><span id="story-weather-icon" class="material-symbols-outlined text-[26px]">partly_cloudy_day</span></div></div><span id="story-weather-temp" class="text-[11px] font-bold">14°C صلخد</span></button>
+                    <button onclick="fetchRealSalkhadWeather(true)" class="flex flex-col items-center gap-1 shrink-0"><div class="story-ring rounded-full"><div class="w-14 h-14 rounded-full bg-white dark:bg-deep-forest flex items-center justify-center text-indigo-600"><span id="story-weather-icon" class="material-symbols-outlined text-[26px]">partly_cloudy_day</span></div></div><span id="story-weather-temp" class="text-[11px] font-bold">--°C صلخد</span></button>
                 </div>
             </section>
 
             <section class="mb-3.5">
                 <div id="road-weather-bar" onclick="fetchRealSalkhadWeather(true)" class="emerald-card rounded-2xl p-3.5 flex items-center justify-between gap-2 cursor-pointer border-r-4 border-r-emerald-500">
-                    <div class="flex items-center gap-2.5"><div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0"><span id="road-weather-icon" class="material-symbols-outlined text-[22px]">partly_cloudy_day</span></div><div><h4 id="road-weather-title" class="text-xs font-extrabold">طقس صلخد الحي (ارتفاع 1350م)</h4><p id="road-weather-desc" class="text-[11px] text-slate-500 dark:text-slate-300">طقس جبلي معتدل في صلخد — طريق صلخد - السويداء سالك.</p></div></div>
-                    <span id="weather-temp-badge" class="bg-deep-forest text-emerald-300 px-2.5 py-1 rounded-xl text-xs font-extrabold shrink-0">14°C</span>
+                    <div class="flex items-center gap-2.5"><div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0"><span id="road-weather-icon" class="material-symbols-outlined text-[22px]">partly_cloudy_day</span></div><div><h4 id="road-weather-title" class="text-xs font-extrabold">طقس صلخد الحي (ارتفاع 1350م)</h4><p id="road-weather-desc" class="text-[11px] text-slate-500 dark:text-slate-300">جاري جلب حالة الطقس الحية لمدينة صلخد...</p></div></div>
+                    <span id="weather-temp-badge" class="bg-deep-forest text-emerald-300 px-2.5 py-1 rounded-xl text-xs font-extrabold shrink-0">--°C</span>
                 </div>
             </section>
 
@@ -197,6 +197,6 @@
     </div>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js" defer></script>
-    <script src="./app.js?v=6.5" defer></script>
+    <script src="./app.js?v=6.6" defer></script>
 </body>
 </html>

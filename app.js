@@ -962,7 +962,27 @@ async function fetchRealSalkhadWeather(manual = false) {
         renderWeatherFromObj(obj);
         if (manual) showToast(`تم تحديث طقس صلخد الحي: ${temp}°C (${cond})`);
     } catch (e) {
-        if (!cached) renderWeatherFromObj({ temp: '--', cond: 'تعذّر التحديث', icon: 'cloud_off', road: 'اضغط هنا لإعادة محاولة جلب طقس صلخد الحي.' });
+        try {
+            const wRes = await fetch(`https://wttr.in/32.492,36.711?format=j1&_=${Date.now()}`, { cache: 'no-store' });
+            if (wRes.ok) {
+                const wj = await wRes.json();
+                const cc = wj && wj.current_condition && wj.current_condition[0];
+                if (cc && cc.temp_C !== undefined) {
+                    const temp = Math.round(Number(cc.temp_C)), wind = Math.round(Number(cc.windspeedKmph || 0));
+                    const icon = temp <= 4 ? 'ac_unit' : 'partly_cloudy_day';
+                    const cond = temp <= 4 ? 'بارد جداً' : 'معتدل';
+                    const road = temp <= 4
+                        ? `❄️ أجواء باردة جداً (${temp}°C) والرياح ${wind} كم/س — انتبه لاحتمال الصقيع ليلاً على طريق صلخد.`
+                        : `✅ الجو ${temp}°C والرياح ${wind} كم/س — طريق صلخد - السويداء سالك.`;
+                    const obj = { temp, cond, icon, road, ts: Date.now() };
+                    safeSetLocal('salkhad_v4_weather_cache', obj);
+                    renderWeatherFromObj(obj);
+                    if (manual) showToast(`تم تحديث طقس صلخد الحي: ${temp}°C`);
+                    return;
+                }
+            }
+        } catch (err2) {}
+        if (!cached || !cached.ts) renderWeatherFromObj({ temp: '--', cond: 'تعذّر التحديث', icon: 'cloud_off', road: 'اضغط هنا لإعادة محاولة جلب طقس صلخد الحي.' });
     }
 }
 
@@ -994,7 +1014,7 @@ function initApp() {
     if (devicePushEnabled) setTimeout(() => initFcmBackgroundPush(), 1500);
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '6.5';
+    const CURRENT_APP_VER = '6.6';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

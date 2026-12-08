@@ -1,11 +1,11 @@
-const CACHE_NAME = 'salkhad-smart-v6.2-secure';
+const CACHE_NAME = 'salkhad-smart-v6.3-secure';
 const FONT_CACHE = 'salkhad-fonts-v1';
-const ASSETS = ['./', './index.html', './styles.css?v=6.2', './app.js?v=6.2', './manifest.json', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png', './apple-touch-icon.png'];
+const ASSETS = ['./', './index.html', './styles.css?v=6.3', './app.js?v=6.3', './manifest.json', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png', './apple-touch-icon.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS).catch(() => {}))); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME && k !== FONT_CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
   const url = e.request.url;
-  if (e.request.method !== 'GET' || url.includes('firebaseio.com') || url.includes('identitytoolkit') || url.includes('securetoken')) return;
+  if (e.request.method !== 'GET' || url.includes('firebaseio.com') || url.includes('identitytoolkit') || url.includes('securetoken') || url.includes('fcm.googleapis.com') || url.includes('firebase-messaging-sw.js')) return;
   if (url.includes('fonts.googleapis.com') || url.includes('fonts.gstatic.com')) {
     e.respondWith(caches.open(FONT_CACHE).then((cache) => cache.match(e.request).then((cached) => cached || fetch(e.request).then((res) => { cache.put(e.request, res.clone()).catch(() => {}); return res; }))));
     return;

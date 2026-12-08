@@ -2,6 +2,52 @@ const FIREBASE_API_KEY = "AIzaSyC4bB8WU0aUgUE6EDod0VtKO9ysnQVXLpI";
 const FIREBASE_DB_URL = "https://salkhad-smart-default-rtdb.firebaseio.com";
 const AUTH_BASE = "https://identitytoolkit.googleapis.com/v1";
 const SECURE_TOKEN_URL = "https://securetoken.googleapis.com/v1/token";
+const FIREBASE_APP_CONFIG = {
+    apiKey: "AIzaSyC4bB8WU0aUgUE6EDod0VtKO9ysnQVXLpI",
+    authDomain: "salkhad-smart.firebaseapp.com",
+    databaseURL: "https://salkhad-smart-default-rtdb.firebaseio.com",
+    projectId: "salkhad-smart",
+    storageBucket: "salkhad-smart.firebasestorage.app",
+    messagingSenderId: "957694990781",
+    appId: "1:957694990781:web:520f841e89c0f35c7b9ad4"
+};
+const FCM_VAPID_KEY = "BJOhQdelKNjzWuR-x0h0OfdD-q0WQVB3WX2UBu43d-nu9IyI2WD0jP67CKtxghGyWDa0Fr7Su0k7mtgek93GWhI";
+let fcmMessagingInstance = null;
+let myFcmToken = localStorage.getItem('salkhad_fcm_token') || '';
+
+async function initFcmBackgroundPush() {
+    if (typeof firebase === 'undefined' || !firebase.messaging || !('serviceWorker' in navigator)) return null;
+    if (!('Notification' in window) || Notification.permission !== 'granted') return null;
+    try {
+        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_APP_CONFIG);
+        if (!fcmMessagingInstance) {
+            fcmMessagingInstance = firebase.messaging();
+            fcmMessagingInstance.onMessage((payload) => {
+                const title = (payload.notification && payload.notification.title) || (payload.data && payload.data.title) || 'صلخد الذكي';
+                const body = (payload.notification && payload.notification.body) || (payload.data && payload.data.body) || '';
+                playStrongAlertFeedback(false);
+                showLivePushBanner(title, body);
+                showRealOSNotification(title, body, false);
+            });
+        }
+        const fcmReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js', { scope: '/firebase-cloud-messaging-push-scope' });
+        const token = await fcmMessagingInstance.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: fcmReg });
+        if (token) {
+            myFcmToken = token;
+            localStorage.setItem('salkhad_fcm_token', token);
+        }
+        return token || null;
+    } catch (e) {
+        return null;
+    }
+}
+
+async function copyMyFcmToken() {
+    let tok = myFcmToken || await initFcmBackgroundPush();
+    if (!tok) { showToast('فعّل الإشعارات أولاً من تبويب التنبيهات للحصول على الرمز', 'warning'); return; }
+    copyTextSafe(tok, 'تم نسخ رمز إشعارات الخلفية (FCM Token) ✓');
+}
+
 
 function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -289,7 +335,8 @@ async function toggleDevicePushNotifications() {
             devicePushEnabled = true; safeSetLocal('salkhad_push_enabled', true);
             playStrongAlertFeedback(false);
             showLivePushBanner('تم تفعيل الإشعارات بنجاح', 'ستصلك تنبيهات المناوبات والخدمات الجديدة فور نشرها.');
-            await showRealOSNotification('تم تفعيل الإشعارات بنجاح 🔔', 'ستصلك تنبيهات صلخد الذكي هنا مباشرة.', false);
+            initFcmBackgroundPush();
+            await showRealOSNotification('تم تفعيل الإشعارات بنجاح 🔔', 'ستصلك تنبيهات صلخد الذكي حتى عند إغلاق التطبيق.', false);
             showToast('تم تفعيل إشعارات الجهاز وإرسال إشعار تجريبي ✓');
         } else {
             devicePushEnabled = false; safeSetLocal('salkhad_push_enabled', false);
@@ -904,9 +951,10 @@ function initApp() {
     userVotedIds = safeGet('salkhad_voted_v3', []);
     devicePushEnabled = safeGet('salkhad_push_enabled', false) && (!('Notification' in window) || Notification.permission === 'granted');
     appNotifications = appNotifications.map(n => ({ ...n, read: readNotifIds.includes(n.id) })); if (appNotifications.length > 0) lastSeenNotifId = appNotifications[0].id;
+    if (devicePushEnabled) setTimeout(() => initFcmBackgroundPush(), 1500);
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '6.2';
+    const CURRENT_APP_VER = '6.3';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

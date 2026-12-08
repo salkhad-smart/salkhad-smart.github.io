@@ -1,120 +1,222 @@
-name: Build Salkhad Smart APK (Bubblewrap)
+name: Build Salkhad Smart APK
 
-on:
-  workflow_dispatch:
+on: [workflow_dispatch]
+
+
 
 permissions:
+
   contents: write
 
+
+
 jobs:
+
   build-twa:
+
     runs-on: ubuntu-latest
+
     steps:
+
       - name: Checkout repo
+
         uses: actions/checkout@v4
 
+
+
       - name: Setup Java 17
+
         uses: actions/setup-java@v4
+
         with:
+
           distribution: temurin
+
           java-version: '17'
 
+
+
       - name: Setup Node 20
+
         uses: actions/setup-node@v4
+
         with:
+
           node-version: '20'
 
-      - name: Configure Bubblewrap with pre-installed SDK
-        run: |
-          mkdir -p ~/.bubblewrap
-          echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
-          mkdir -p twa-build
 
-      - name: Generate Keystore & TWA Manifest
+
+      - name: Configure Bubblewrap & Keystore
+
         env:
+
           KEY_PASS: ${{ secrets.APK_KEY_PASS }}
+
         run: |
+
+          mkdir -p ~/.bubblewrap twa-build
+
+          node -e "const fs=require('fs'); fs.writeFileSync(process.env.HOME+'/.bubblewrap/config.json', JSON.stringify({jdkPath:process.env.JAVA_HOME, androidSdkPath:process.env.ANDROID_HOME}));"
+
           cd twa-build
-          keytool -genkeypair -v -keystore android.keystore -alias android \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass "$KEY_PASS" -keypass "$KEY_PASS" \
-            -dname "CN=Munaf, OU=Salkhad Smart, O=Salkhad Smart, L=Salkhad, ST=As-Suwayda, C=SY"
+
+          keytool -genkeypair -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass "$KEY_PASS" -keypass "$KEY_PASS" -dname "CN=Munaf, OU=Salkhad Smart, O=Salkhad Smart, L=Salkhad, ST=As-Suwayda, C=SY"
 
           SHA256=$(keytool -list -v -keystore android.keystore -alias android -storepass "$KEY_PASS" | grep "SHA256:" | awk '{print $2}')
+
           echo "APK_SHA256=$SHA256" >> $GITHUB_ENV
 
-          cat << 'EOF' > twa-manifest.json
-          {
-            "packageId": "io.github.salkhad_smart.twa",
-            "host": "salkhad-smart.github.io",
-            "name": "صلخد الذكي",
-            "launcherName": "صلخد الذكي",
-            "display": "standalone",
-            "themeColor": "#0f1c19",
-            "themeColorDark": "#0f1c19",
-            "navigationColor": "#0f1c19",
-            "navigationColorDark": "#0f1c19",
-            "navigationDividerColor": "#0f1c19",
-            "navigationDividerColorDark": "#0f1c19",
-            "backgroundColor": "#0f1c19",
-            "enableNotifications": true,
-            "startUrl": "/",
-            "iconUrl": "https://salkhad-smart.github.io/icon-512.png",
-            "maskableIconUrl": "https://salkhad-smart.github.io/icon-512-maskable.png",
-            "splashScreenFadeOutDuration": 300,
-            "signingKey": { "path": "./android.keystore", "alias": "android" },
-            "appVersionName": "1.0.0",
-            "appVersionCode": 1,
-            "shortcuts": [],
-            "generatorApp": "bubblewrap-cli",
-            "webManifestUrl": "https://salkhad-smart.github.io/manifest.json",
-            "fallbackType": "customtabs",
-            "features": {},
-            "alphaDependencies": { "enabled": false },
-            "enableSiteSettingsShortcut": true,
-            "isChromeOSOnly": false,
-            "isMetaQuest": false,
-            "fullScopeUrl": "https://salkhad-smart.github.io/",
-            "minSdkVersion": 21,
-            "orientation": "portrait"
-          }
-          EOF
+          node -e '
+
+            const fs = require("fs");
+
+            const manifest = {
+
+              packageId: "io.github.salkhad_smart.twa",
+
+              host: "salkhad-smart.github.io",
+
+              name: "صلخد الذكي",
+
+              launcherName: "صلخد الذكي",
+
+              display: "standalone",
+
+              themeColor: "#0f1c19",
+
+              themeColorDark: "#0f1c19",
+
+              navigationColor: "#0f1c19",
+
+              navigationColorDark: "#0f1c19",
+
+              navigationDividerColor: "#0f1c19",
+
+              navigationDividerColorDark: "#0f1c19",
+
+              backgroundColor: "#0f1c19",
+
+              enableNotifications: true,
+
+              startUrl: "/",
+
+              iconUrl: "https://salkhad-smart.github.io/icon-512.png",
+
+              maskableIconUrl: "https://salkhad-smart.github.io/icon-512-maskable.png",
+
+              splashScreenFadeOutDuration: 300,
+
+              signingKey: { path: "./android.keystore", alias: "android" },
+
+              appVersionName: "1.0.0",
+
+              appVersionCode: 1,
+
+              shortcuts: [],
+
+              generatorApp: "bubblewrap-cli",
+
+              webManifestUrl: "https://salkhad-smart.github.io/manifest.json",
+
+              fallbackType: "customtabs",
+
+              features: {},
+
+              alphaDependencies: { enabled: false },
+
+              enableSiteSettingsShortcut: true,
+
+              isChromeOSOnly: false,
+
+              isMetaQuest: false,
+
+              fullScopeUrl: "https://salkhad-smart.github.io/",
+
+              minSdkVersion: 21,
+
+              orientation: "portrait"
+
+            };
+
+            fs.writeFileSync("twa-manifest.json", JSON.stringify(manifest, null, 2));
+
+          '
+
+
 
       - name: Build Signed APK via Bubblewrap
+
         env:
+
           BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.APK_KEY_PASS }}
+
           BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.APK_KEY_PASS }}
+
         run: |
+
           cd twa-build
+
           yes | npx --yes @bubblewrap/cli update --skipPwaValidation
+
           yes | npx --yes @bubblewrap/cli build
+
           cp app-release-signed.apk ../salkhad-smart.apk
 
-      - name: Commit .nojekyll and .well-known/assetlinks.json
+
+
+      - name: Commit .nojekyll and assetlinks.json
+
         run: |
+
           touch .nojekyll
+
           mkdir -p .well-known
-          cat << EOF > .well-known/assetlinks.json
-          [{
-            "relation": ["delegate_permission/common.handle_all_urls"],
-            "target": {
-              "namespace": "android_app",
-              "package_name": "io.github.salkhad_smart.twa",
-              "sha256_cert_fingerprints": ["${APK_SHA256}"]
-            }
-          }]
-          EOF
+
+          node -e '
+
+            const fs = require("fs");
+
+            const data = [{
+
+              relation: ["delegate_permission/common.handle_all_urls"],
+
+              target: {
+
+                namespace: "android_app",
+
+                package_name: "io.github.salkhad_smart.twa",
+
+                sha256_cert_fingerprints: [process.env.APK_SHA256]
+
+              }
+
+            }];
+
+            fs.writeFileSync(".well-known/assetlinks.json", JSON.stringify(data, null, 2));
+
+          '
+
           git config user.name "github-actions[bot]"
+
           git config user.email "github-actions[bot]@users.noreply.github.com"
+
           git add .nojekyll .well-known/assetlinks.json
+
           git commit -m "Add TWA assetlinks.json for fullscreen APK" || true
+
           git push
 
+
+
       - name: Publish Direct APK Download Release
+
         env:
+
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
         run: |
+
           gh release delete v1.0 -y || true
-          gh release create v1.0 salkhad-smart.apk \
-            --title "تطبيق صلخد الذكي للأندرويد v1.0" \
-            --notes "ملف التثبيت المباشر لتطبيق صلخد الذكي بملء الشاشة (Bubblewrap TWA)."
+
+          gh release create v1.0 salkhad-smart.apk --title "Salkhad Smart Android v1.0" --notes "Direct APK install for Salkhad Smart (Fullscreen TWA)"
+

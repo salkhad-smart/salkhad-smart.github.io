@@ -405,8 +405,9 @@ async function submitAbuseReport(e) {
 }
 
 function updateAllViews() {
-    const dirN = appItems.filter(i => i.category === 'directory').length, offN = appItems.filter(i => i.category === 'offers').length, trN = appItems.filter(i => i.category === 'transport').length, jbN = appItems.filter(i => i.category === 'jobs').length, inN = appItems.filter(i => i.category === 'initiatives').length;
+    const dirN = appItems.filter(i => i.category === 'directory').length, mkN = appItems.filter(i => i.category === 'marketplace').length, offN = appItems.filter(i => i.category === 'offers').length, trN = appItems.filter(i => i.category === 'transport').length, jbN = appItems.filter(i => i.category === 'jobs').length, inN = appItems.filter(i => i.category === 'initiatives').length;
     document.getElementById('badge-count-directory').innerText = dirN ? `${dirN} خدمات` : 'أضف أول خدمة';
+    const mkBadge = document.getElementById('badge-count-marketplace'); if (mkBadge) mkBadge.innerText = mkN ? `${mkN} إعلانات` : 'أضف أول إعلان';
     document.getElementById('badge-count-offers').innerText = offN ? `${offN} عروض` : 'لا عروض اليوم';
     document.getElementById('badge-count-transport').innerText = trN ? `${trN} خطوط` : 'تحديث قريباً';
     document.getElementById('badge-count-jobs').innerText = jbN ? `${jbN} فرص` : 'لا فرص بعد';
@@ -525,6 +526,7 @@ function openSectionModal(section, presetFilter = 'الكل') {
     else if (section === 'offers') { icon.innerText = 'local_offer'; title.innerText = 'عروض وحسومات اليوم'; sub.innerText = 'أقوى العروض اليومية في محلات ومطاعم صلخد'; renderFilterPills(['الكل', 'عروض وحسومات']); }
     else if (section === 'transport') { icon.innerText = 'local_taxi'; title.innerText = 'المواصلات، التكاسي، والدليفري'; sub.innerText = 'تحديثات السرافيس والتكاسي والتوصيل المنزلي'; renderFilterPills(['الكل', 'سرافيس وباصات', 'تكسي وتوصيل', 'دليفري طلبات', 'نقل طلاب وموظفين']); }
     else if (section === 'jobs') { icon.innerText = 'campaign'; title.innerText = 'الوظائف، التعليم، والعقارات'; sub.innerText = 'فرص العمل، الدورات، والإعلانات'; renderFilterPills(['الكل', 'تعليم ودورات', 'فرصة عمل', 'عقارات وإيجارات']); }
+    else if (section === 'marketplace') { icon.innerText = 'shopping_bag'; title.innerText = 'البيع الحر والمستعمل في صلخد'; sub.innerText = 'بيع أغراض منزلية، وكالة أو مستعمل، إلكترونيات، وسيارات'; renderFilterPills(['الكل', 'بيع مستعمل', 'بيع وكالة / جديد', 'أثاث وأجهزة منزلية', 'موبايلات وإلكترونيات', 'سيارات ودراجات']); }
     else if (section === 'initiatives') { icon.innerText = 'handshake'; title.innerText = 'المبادرات المجتمعية والتكافل'; sub.innerText = 'منشورات أهلية مستقلة للأدوية ونداءات الدم'; renderFilterPills(['الكل', 'دواء متوفر / مطلوب']); }
     renderSectionItems();
 }
@@ -1019,7 +1021,7 @@ function initApp() {
     if (devicePushEnabled) setTimeout(() => initFcmBackgroundPush(), 1500);
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '7.0';
+    const CURRENT_APP_VER = '7.1';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

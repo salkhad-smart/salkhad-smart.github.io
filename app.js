@@ -2,59 +2,44 @@ const FIREBASE_API_KEY = "AIzaSyC4bB8WU0aUgUE6EDod0VtKO9ysnQVXLpI";
 const FIREBASE_DB_URL = "https://salkhad-smart-default-rtdb.firebaseio.com";
 const AUTH_BASE = "https://identitytoolkit.googleapis.com/v1";
 const SECURE_TOKEN_URL = "https://securetoken.googleapis.com/v1/token";
-const FIREBASE_APP_CONFIG = {
-    apiKey: "AIzaSyC4bB8WU0aUgUE6EDod0VtKO9ysnQVXLpI",
-    authDomain: "salkhad-smart.firebaseapp.com",
-    databaseURL: "https://salkhad-smart-default-rtdb.firebaseio.com",
-    projectId: "salkhad-smart",
-    storageBucket: "salkhad-smart.firebasestorage.app",
-    messagingSenderId: "957694990781",
-    appId: "1:957694990781:web:520f841e89c0f35c7b9ad4"
-};
-const FCM_VAPID_KEY = "BJOhQdelKNjzWuR-x0h0OfdD-q0WQVB3WX2UBu43d-nu9IyI2WD0jP67CKtxghGyWDa0Fr7Su0k7mtgek93GWhI";
+const VAPID_PUBLIC_KEY = "BMAARWfjgneNKBFExuCRPCh7EUylGllg3GwF1Z4mXUZ7GOOGzAfIvD4AMMkaL6UPJrNAEmuoHcLBenom7fp37E4";
 const PUSH_WORKER_URL = "https://salkhad-push.munafjamoll451.workers.dev";
-let fcmMessagingInstance = null;
-let myFcmToken = localStorage.getItem('salkhad_fcm_token') || '';
+
+function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - base64String.length % 4) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = atob(base64);
+    const outputArray = new Uint8Array(rawData.length);
+    for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+    return outputArray;
+}
 
 async function initFcmBackgroundPush() {
-    if (typeof firebase === 'undefined' || !firebase.messaging || !('serviceWorker' in navigator)) return null;
+    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
     if (!('Notification' in window) || Notification.permission !== 'granted') return null;
     try {
-        if (!firebase.apps.length) firebase.initializeApp(FIREBASE_APP_CONFIG);
-        if (!fcmMessagingInstance) {
-            fcmMessagingInstance = firebase.messaging();
-            fcmMessagingInstance.onMessage((payload) => {
-                const title = (payload.notification && payload.notification.title) || (payload.data && payload.data.title) || 'صلخد الذكي';
-                const body = (payload.notification && payload.notification.body) || (payload.data && payload.data.body) || '';
-                playStrongAlertFeedback(false);
-                showLivePushBanner(title, body);
-                showRealOSNotification(title, body, false);
+        const reg = await navigator.serviceWorker.ready;
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+            sub = await reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
             });
         }
-        const fcmReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js', { scope: '/firebase-cloud-messaging-push-scope' });
-        const token = await fcmMessagingInstance.getToken({ vapidKey: FCM_VAPID_KEY, serviceWorkerRegistration: fcmReg });
-        if (token) {
-            myFcmToken = token;
-            localStorage.setItem('salkhad_fcm_token', token);
-            const tokKey = 'dev_' + token.slice(-24).replace(/[^a-zA-Z0-9_-]/g, '');
-            fetch(`${FIREBASE_DB_URL}/salkhad_v4/fcm_tokens/${tokKey}.json`, {
+        const subJson = sub.toJSON();
+        if (subJson && subJson.endpoint && subJson.keys) {
+            const devKey = 'dev_' + subJson.endpoint.slice(-24).replace(/[^a-zA-Z0-9_-]/g, '');
+            await fetch(`${FIREBASE_DB_URL}/salkhad_v4/push_subs/${devKey}.json`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ token, updatedAt: Date.now() })
-            }).catch(() => {});
+                body: JSON.stringify({ endpoint: subJson.endpoint, keys: subJson.keys, updatedAt: Date.now() })
+            });
         }
-        return token || null;
+        return subJson;
     } catch (e) {
         return null;
     }
 }
-
-async function copyMyFcmToken() {
-    let tok = myFcmToken || await initFcmBackgroundPush();
-    if (!tok) { showToast('فعّل الإشعارات أولاً من تبويب التنبيهات للحصول على الرمز', 'warning'); return; }
-    copyTextSafe(tok, 'تم نسخ رمز إشعارات الخلفية (FCM Token) ✓');
-}
-
 
 function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -930,7 +915,7 @@ async function sendAdminBroadcast() {
             const res = await fetch(PUSH_WORKER_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ idToken: authSession.idToken, uid: authSession.uid, title, body })
+                body: JSON.stringify({ idToken: authSession.idToken, uid: authSession.uid, title, body, isEmergency })
             });
             const data = await res.json();
             if (res.ok && data.ok) {
@@ -1034,7 +1019,7 @@ function initApp() {
     if (devicePushEnabled) setTimeout(() => initFcmBackgroundPush(), 1500);
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '6.8';
+    const CURRENT_APP_VER = '7.0';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

@@ -894,6 +894,15 @@ async function adminAddTransportUpdate() {
     safeSetLocal('salkhad_v4_items', appItems); await pushPublicDataToCloud(); logStaffActivity(`أضاف تحديث مواصلات: ${title}`);
     document.getElementById('admin-trans-title').value = ''; document.getElementById('admin-trans-desc').value = ''; updateAllViews(); triggerDevicePushNotification(`تحديث ${tag}`, `${title} — ${desc}`);
 }
+function openEmergencyModal() {
+    renderEmergencyViews();
+    const m = document.getElementById('emergency-modal');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+}
+function closeEmergencyModal() {
+    const m = document.getElementById('emergency-modal');
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+}
 function renderEmergencyViews() {
     const m = document.getElementById('modal-emergency-list'), o = document.getElementById('offline-emergency-list'), a = document.getElementById('admin-emergency-list');
     if (m) m.innerHTML = appEmergencyContacts.map(c => `<button data-act="call-emg" data-id="${safeId(c.id)}" class="w-full p-3 rounded-2xl ${c.highlight ? 'bg-red-500/10 text-error' : 'bg-slate-500/10'} text-right flex justify-between items-center"><div><strong class="text-xs block">${esc(c.title)}</strong><span class="text-[10px] opacity-75">${esc(c.subtitle)}</span></div><strong class="text-sm">${esc(c.phone)}</strong></button>`).join('');
@@ -931,6 +940,17 @@ async function sendAdminBroadcast() {
             }
         } catch (e) {}
     }
+}
+function renderWeatherFromObj(w) {
+    if (!w) return;
+    const tStr = (w.temp !== undefined && w.temp !== null) ? `${w.temp}°C` : '--°C';
+    const set = (id, val) => { const el = document.getElementById(id); if (el) el.innerText = val; };
+    set('story-weather-icon', w.icon || 'partly_cloudy_day');
+    set('story-weather-temp', `${tStr} صلخد`);
+    set('road-weather-icon', w.icon || 'partly_cloudy_day');
+    set('road-weather-title', `طقس صلخد الحي: ${tStr} (${w.cond || 'محدّث'})`);
+    set('road-weather-desc', w.road || '');
+    set('weather-temp-badge', tStr);
 }
 async function fetchRealSalkhadWeather(manual = false) {
     const cached = safeGet('salkhad_v4_weather_cache', null);
@@ -1014,7 +1034,7 @@ function initApp() {
     if (devicePushEnabled) setTimeout(() => initFcmBackgroundPush(), 1500);
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '6.6';
+    const CURRENT_APP_VER = '6.8';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

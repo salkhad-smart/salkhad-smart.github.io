@@ -1,6 +1,6 @@
-const CACHE_NAME = 'salkhad-smart-v6.6-secure';
+const CACHE_NAME = 'salkhad-smart-v6.8-secure';
 const FONT_CACHE = 'salkhad-fonts-v1';
-const ASSETS = ['./', './index.html', './styles.css?v=6.6', './app.js?v=6.6', './manifest.json', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png', './apple-touch-icon.png'];
+const ASSETS = ['./', './index.html', './styles.css?v=6.8', './app.js?v=6.8', './manifest.json', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png', './apple-touch-icon.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(ASSETS).catch(() => {}))); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME && k !== FONT_CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

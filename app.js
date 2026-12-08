@@ -12,6 +12,7 @@ const FIREBASE_APP_CONFIG = {
     appId: "1:957694990781:web:520f841e89c0f35c7b9ad4"
 };
 const FCM_VAPID_KEY = "BJOhQdelKNjzWuR-x0h0OfdD-q0WQVB3WX2UBu43d-nu9IyI2WD0jP67CKtxghGyWDa0Fr7Su0k7mtgek93GWhI";
+const PUSH_WORKER_URL = "https://salkhad-push.munafjamoll451.workers.dev";
 let fcmMessagingInstance = null;
 let myFcmToken = localStorage.getItem('salkhad_fcm_token') || '';
 
@@ -35,6 +36,12 @@ async function initFcmBackgroundPush() {
         if (token) {
             myFcmToken = token;
             localStorage.setItem('salkhad_fcm_token', token);
+            const tokKey = 'dev_' + token.slice(-24).replace(/[^a-zA-Z0-9_-]/g, '');
+            fetch(`${FIREBASE_DB_URL}/salkhad_v4/fcm_tokens/${tokKey}.json`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token, updatedAt: Date.now() })
+            }).catch(() => {});
         }
         return token || null;
     } catch (e) {
@@ -901,14 +908,28 @@ async function saveEmergencyContact() {
     safeSetLocal('salkhad_v4_emg', appEmergencyContacts); await pushPublicDataToCloud(); logStaffActivity(`حدّث رقم الطوارئ: ${title}`); resetEmergencyForm(); updateAllViews(); triggerDevicePushNotification('تحديث رقم طوارئ', `${title}: ${phone}`, true);
 }
 async function deleteEmergencyContact(id) { appEmergencyContacts = appEmergencyContacts.filter(x => x.id !== id); safeSetLocal('salkhad_v4_emg', appEmergencyContacts); await pushPublicDataToCloud(); updateAllViews(); }
-function sendAdminBroadcast() { const title = document.getElementById('broadcast-title').value.trim(), body = document.getElementById('broadcast-body').value.trim(); if (!title || !body) return; logStaffActivity(`بث إشعاراً: ${title}`); triggerDevicePushNotification(title, body, document.getElementById('broadcast-type').value === 'emergency'); document.getElementById('broadcast-title').value = ''; document.getElementById('broadcast-body').value = ''; }
-function openEmergencyModal() { document.getElementById('emergency-modal').classList.remove('hidden'); document.getElementById('emergency-modal').classList.add('flex'); }
-function closeEmergencyModal() { document.getElementById('emergency-modal').classList.add('hidden'); document.getElementById('emergency-modal').classList.remove('flex'); }
-
-function renderWeatherFromObj(w) {
-    document.getElementById('weather-temp-badge').innerText = `${w.temp}°C`; document.getElementById('story-weather-temp').innerText = `${w.temp}°C صلخد`;
-    document.getElementById('story-weather-icon').innerText = w.icon; document.getElementById('road-weather-icon').innerText = w.icon;
-    document.getElementById('road-weather-title').innerText = `طقس صلخد الحي: ${w.temp}°C (${w.cond})`; document.getElementById('road-weather-desc').innerText = w.road;
+async function sendAdminBroadcast() {
+    const title = document.getElementById('broadcast-title').value.trim(), body = document.getElementById('broadcast-body').value.trim();
+    if (!title || !body) { showToast('أدخل العنوان والنص', 'error'); return; }
+    const isEmergency = document.getElementById('broadcast-type').value === 'emergency';
+    triggerDevicePushNotification(title, body, isEmergency);
+    document.getElementById('broadcast-title').value = ''; document.getElementById('broadcast-body').value = '';
+    logStaffActivity(`بث إشعاراً عاماً: ${title}`);
+    if (isStaff() && (await ensureFreshToken())) {
+        try {
+            const res = await fetch(PUSH_WORKER_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ idToken: authSession.idToken, uid: authSession.uid, title, body })
+            });
+            const data = await res.json();
+            if (res.ok && data.ok) {
+                showToast(`تم البث بالخلفية بنجاح إلى ${data.sent || 0} جهاز 🔔`);
+            } else {
+                showToast('تم النشر داخل التطبيق (تأكد من إعدادات الوسيط)', 'warning');
+            }
+        } catch (e) {}
+    }
 }
 async function fetchRealSalkhadWeather(manual = false) {
     renderWeatherFromObj(safeGet('salkhad_v4_weather_cache', { temp: 14, cond: 'جبلي لطيف', icon: 'partly_cloudy_day', road: '✅ طقس جبلي معتدل في صلخد (1350م) — طريق صلخد - السويداء سالك.' }));
@@ -954,7 +975,7 @@ function initApp() {
     if (devicePushEnabled) setTimeout(() => initFcmBackgroundPush(), 1500);
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '6.3';
+    const CURRENT_APP_VER = '6.4';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

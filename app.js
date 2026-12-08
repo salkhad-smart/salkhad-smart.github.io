@@ -90,6 +90,7 @@ const DEFAULT_NOTIFICATIONS = [
 
 let appItems = [], appPendingItems = [], appReports = [], appNotifications = [], appEmergencyContacts = [], appMessages = [];
 let appCityPulse = { ...DEFAULT_PULSE };
+let appStaffUids = {};
 let appStaffMeta = { ownerEmail: '', directive: 'مرحباً بفريق الإشراف! تأكد من تحديث الصيدلية المناوبة والمياه يومياً.', directiveTime: 'محدّث', moderators: [], activityLog: [] };
 let userFavorites = [], userVotedIds = [], myLocalSubmissions = [], myDeletedItemIds = safeGet('salkhad_my_deleted_ids', []), readNotifIds = safeGet('salkhad_read_notif_ids', []);
 let currentUser = null, authSession = null, devicePushEnabled = false;
@@ -214,14 +215,16 @@ async function pullPrivateStaffData() {
     if (!isStaff()) return;
     if (!(await ensureFreshToken())) return;
     try {
-        const [pRes, rRes, sRes] = await Promise.all([
+        const [pRes, rRes, sRes, uRes] = await Promise.all([
             fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending.json${authQuery()}`),
             fetch(`${FIREBASE_DB_URL}/salkhad_v4/reports.json${authQuery()}`),
-            fetch(`${FIREBASE_DB_URL}/salkhad_v4/staff_meta.json${authQuery()}`)
+            fetch(`${FIREBASE_DB_URL}/salkhad_v4/staff_meta.json${authQuery()}`),
+            isOwner() ? fetch(`${FIREBASE_DB_URL}/salkhad_v4/staff.json${authQuery()}`) : Promise.resolve({ ok: false })
         ]);
         if (pRes.ok) { const pObj = await pRes.json(); appPendingItems = pObj ? Object.entries(pObj).map(([k, v]) => ({ ...v, _fbKey: k })).sort((a, b) => (b.ts || 0) - (a.ts || 0)) : []; }
         if (rRes.ok) { const rObj = await rRes.json(); appReports = rObj ? Object.entries(rObj).map(([k, v]) => ({ ...v, _fbKey: k })).sort((a, b) => (b.ts || 0) - (a.ts || 0)) : []; }
         if (sRes.ok && (Date.now() - lastStaffMetaWriteTs > 5000)) { const sm = await sRes.json(); if (sm) appStaffMeta = { ...appStaffMeta, ...sm, moderators: Array.isArray(sm.moderators) ? sm.moderators : [], activityLog: Array.isArray(sm.activityLog) ? sm.activityLog : [] }; }
+        if (uRes && uRes.ok) { const uObj = await uRes.json(); if (uObj && typeof uObj === 'object') appStaffUids = uObj; }
     } catch (e) {}
 }
 
@@ -286,14 +289,8 @@ function playStrongAlertFeedback(isEmergency = false) {
     } catch (e) {}
 }
 
-function showLivePushBanner(title, body) {
-    document.getElementById('live-push-title').innerText = '🔔 ' + title;
-    document.getElementById('live-push-body').innerText = body;
-    document.getElementById('live-push-banner').classList.remove('hidden');
-    clearTimeout(window._pushTimer);
-    window._pushTimer = setTimeout(() => document.getElementById('live-push-banner').classList.add('hidden'), 6500);
-}
-function dismissLivePushBanner() { document.getElementById('live-push-banner').classList.add('hidden'); }
+function showLivePushBanner() {}
+function dismissLivePushBanner() {}
 
 async function showRealOSNotification(title, body, isEmergency = false) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -844,8 +841,12 @@ async function deleteModerator(id) { appStaffMeta.moderators = (appStaffMeta.mod
 
 function renderOwnerManagementPanel() {
     const list = document.getElementById('owner-moderators-list'), cnt = document.getElementById('owner-mods-count'), logEl = document.getElementById('owner-activity-log'), mods = appStaffMeta.moderators || [];
-    if (cnt) cnt.innerText = mods.length;
-    if (list) list.innerHTML = !mods.length ? `<p class="text-xs text-slate-400 text-center py-2">لا يوجد مشرفون بعد.</p>` : mods.map(m => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 flex justify-between items-center gap-2"><div><strong class="text-xs">${esc(m.name)}</strong> <span class="text-[10px] px-2 py-0.5 rounded-full ${m.active !== false ? 'bg-emerald-500/20 text-emerald-700' : 'bg-red-100 text-error'}">${m.active !== false ? 'نشط' : 'موقوف'}</span><span class="text-[10px] text-slate-500 block">${esc(m.email)} • ${esc(m.roleLabel)}</span></div><div class="flex gap-1"><button data-act="toggle-mod" data-id="${safeId(m.id)}" class="p-1.5 rounded-xl bg-amber-500/15 text-amber-700"><span class="material-symbols-outlined text-[16px]">${m.active !== false ? 'pause_circle' : 'play_circle'}</span></button><button data-act="del-mod" data-id="${safeId(m.id)}" class="p-1.5 rounded-xl bg-red-500/15 text-error"><span class="material-symbols-outlined text-[16px]">delete</span></button></div></div>`).join('');
+    const staffModUids = Object.entries(appStaffUids || {}).filter(([, role]) => role === 'mod').map(([uid]) => uid);
+    const totalCount = Math.max(mods.length, staffModUids.length);
+    if (cnt) cnt.innerText = totalCount;
+    const unlinkedCount = Math.max(0, staffModUids.length - mods.length);
+    const unlinkedHtml = unlinkedCount > 0 ? `<div class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-900 dark:text-amber-200"><strong>🛡️ يوجد ${unlinkedCount} مشرف إضافي مفعّل في قاعدة البيانات (عقدة staff)</strong> — أضف اسمه وإيميله بالنموذج أعلاه لتظهر بطاقته وتخصص صلاحياته هنا.</div>` : '';
+    if (list) list.innerHTML = (!mods.length && !unlinkedHtml) ? `<p class="text-xs text-slate-400 text-center py-2">لا يوجد مشرفون بعد.</p>` : mods.map(m => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 flex justify-between items-center gap-2"><div><strong class="text-xs">${esc(m.name)}</strong> <span class="text-[10px] px-2 py-0.5 rounded-full ${m.active !== false ? 'bg-emerald-500/20 text-emerald-700' : 'bg-red-100 text-error'}">${m.active !== false ? 'نشط' : 'موقوف'}</span><span class="text-[10px] text-slate-500 block">${esc(m.email)} • ${esc(m.roleLabel)}</span></div><div class="flex gap-1"><button data-act="toggle-mod" data-id="${safeId(m.id)}" class="p-1.5 rounded-xl bg-amber-500/15 text-amber-700"><span class="material-symbols-outlined text-[16px]">${m.active !== false ? 'pause_circle' : 'play_circle'}</span></button><button data-act="del-mod" data-id="${safeId(m.id)}" class="p-1.5 rounded-xl bg-red-500/15 text-error"><span class="material-symbols-outlined text-[16px]">delete</span></button></div></div>`).join('') + unlinkedHtml;
     if (logEl) { const logs = appStaffMeta.activityLog || []; logEl.innerHTML = !logs.length ? `<p class="text-[11px] text-slate-400 text-center py-2">لا نشاطات بعد.</p>` : logs.map(l => `<div class="p-2 rounded-xl bg-slate-500/10 text-[11px] flex justify-between gap-2"><span><strong>${l.role === 'owner' ? '👑' : '🛡️'} ${esc(l.actor)}:</strong> ${esc(l.action)}</span><span class="text-[10px] text-slate-400 shrink-0">${esc(l.time)}</span></div>`).join(''); }
 }
 
@@ -932,19 +933,37 @@ async function sendAdminBroadcast() {
     }
 }
 async function fetchRealSalkhadWeather(manual = false) {
-    renderWeatherFromObj(safeGet('salkhad_v4_weather_cache', { temp: 14, cond: 'جبلي لطيف', icon: 'partly_cloudy_day', road: '✅ طقس جبلي معتدل في صلخد (1350م) — طريق صلخد - السويداء سالك.' }));
+    const cached = safeGet('salkhad_v4_weather_cache', null);
+    if (cached && cached.ts && (Date.now() - cached.ts < 3 * 3600 * 1000)) {
+        renderWeatherFromObj(cached);
+    } else {
+        renderWeatherFromObj({ temp: '--', cond: 'جاري التحديث...', icon: 'cloud_sync', road: 'جاري جلب حالة الطقس الحية لمدينة صلخد (1350م)...' });
+    }
     try {
-        const res = await fetch('https://api.open-meteo.com/v1/forecast?latitude=32.492&longitude=36.711&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto');
-        if (!res.ok) return; const cur = (await res.json()).current; if (!cur) return;
-        const temp = Math.round(cur.temperature_2m), wind = Math.round(cur.wind_speed_10m), code = cur.weather_code;
-        let cond = 'صافي', icon = 'wb_sunny', road = `✅ الجو ${temp}°C والرياح ${wind} كم/س — طريق صلخد - السويداء سالك بوضوح.`;
-        if (code === 2 || code === 3) { cond = 'غائم جزئياً'; icon = 'partly_cloudy_day'; }
-        else if (code === 45 || code === 48) { cond = 'ضباب كثيف'; icon = 'foggy'; road = '⚠️ ضباب جبلي كثيف حالياً في صلخد، يرجى الحذر على طريق صلخد - السويداء.'; }
-        else if (code >= 51 && code <= 67) { cond = 'ممطر'; icon = 'rainy'; road = '⚠️ هطول مطري وطرقات زلقة على طريق صلخد الجبلي.'; }
-        else if (code >= 71) { cond = 'ثلوج وصقيع'; icon = 'ac_unit'; road = '🚨 تحذير صقيع/ثلوج في مرتفعات صلخد (1350م).'; }
-        const obj = { temp, cond, icon, road }; safeSetLocal('salkhad_v4_weather_cache', obj); renderWeatherFromObj(obj);
-        if (manual) showToast(`تم تحديث طقس صلخد: ${temp}°C (${cond})`);
-    } catch (e) {}
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=32.492&longitude=36.711&elevation=1350&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=auto&_=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) return;
+        const cur = (await res.json()).current;
+        if (!cur || typeof cur.temperature_2m !== 'number') return;
+        const temp = Math.round(cur.temperature_2m), wind = Math.round(cur.wind_speed_10m || 0), code = cur.weather_code;
+        let cond = 'صافي', icon = 'wb_sunny';
+        if (code === 1 || code === 2) { cond = 'غائم جزئياً'; icon = 'partly_cloudy_day'; }
+        else if (code === 3) { cond = 'غائم'; icon = 'cloud'; }
+        else if (code === 45 || code === 48) { cond = 'ضباب كثيف'; icon = 'foggy'; }
+        else if (code >= 51 && code <= 67) { cond = 'ممطر'; icon = 'rainy'; }
+        else if (code >= 71 && code <= 86) { cond = 'ثلوج وصقيع'; icon = 'ac_unit'; }
+        else if (code >= 95) { cond = 'عاصفة رعدية'; icon = 'thunderstorm'; }
+        let road = `✅ الجو ${temp}°C والرياح ${wind} كم/س — طريق صلخد - السويداء سالك.`;
+        if (code >= 71 && code <= 86) road = `🚨 تحذير ثلوج وصقيع (${temp}°C) في مرتفعات صلخد — توخّ الحذر الشديد على الطرقات.`;
+        else if (temp <= 4) { if (icon === 'wb_sunny' || icon === 'cloud') icon = 'ac_unit'; road = `❄️ أجواء باردة جداً (${temp}°C) والرياح ${wind} كم/س — انتبه لاحتمال الصقيع ليلاً على طريق صلخد.`; }
+        else if (code === 45 || code === 48) road = `⚠️ ضباب جبلي كثيف (${temp}°C) حالياً في صلخد، يرجى الحذر على طريق صلخد - السويداء.`;
+        else if (code >= 51 && code <= 67) road = `⚠️ هطول مطري (${temp}°C) وطرقات زلقة على طريق صلخد الجبلي.`;
+        const obj = { temp, cond, icon, road, ts: Date.now() };
+        safeSetLocal('salkhad_v4_weather_cache', obj);
+        renderWeatherFromObj(obj);
+        if (manual) showToast(`تم تحديث طقس صلخد الحي: ${temp}°C (${cond})`);
+    } catch (e) {
+        if (!cached) renderWeatherFromObj({ temp: '--', cond: 'تعذّر التحديث', icon: 'cloud_off', road: 'اضغط هنا لإعادة محاولة جلب طقس صلخد الحي.' });
+    }
 }
 
 let deferredInstallPrompt = null;
@@ -975,7 +994,7 @@ function initApp() {
     if (devicePushEnabled) setTimeout(() => initFcmBackgroundPush(), 1500);
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '6.4';
+    const CURRENT_APP_VER = '6.5';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

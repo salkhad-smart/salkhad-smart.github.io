@@ -7,8 +7,8 @@
     <meta name="apple-mobile-web-app-capable" content="yes"/>
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
     <meta name="apple-mobile-web-app-title" content="صلخد الذكي"/>
-    <link rel="icon" type="image/png" href="./favicon.png?v=6.4"/>
-    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=6.4"/>
+    <link rel="icon" type="image/png" href="./favicon.png?v=6.5"/>
+    <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=6.5"/>
     <title>صلخد الذكي - دليلك اليومي لخدمات المدينة</title>
     <script src="https://cdn.tailwindcss.com/3.4.17?plugins=forms,container-queries"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com"/>
@@ -18,21 +18,14 @@
     <script>if(document.fonts&&document.fonts.load){document.fonts.load('24px "Material Symbols Outlined"').then(function(){document.documentElement.classList.add('icons-ready');}).catch(function(){document.documentElement.classList.add('icons-ready');});setTimeout(function(){if(document.fonts.check('24px "Material Symbols Outlined"'))document.documentElement.classList.add('icons-ready');},2500);}else{document.documentElement.classList.add('icons-ready');}</script>
     <script>tailwind.config={darkMode:"class",theme:{extend:{colors:{"emerald-accent":"#10b981","deep-forest":"#0f1c19","deep-slate":"#162622","error":"#dc2626"},fontFamily:{sans:["Tajawal","sans-serif"]}}}};</script>
     <link rel="manifest" href="./manifest.json"/>
-    <link rel="stylesheet" href="./styles.css?v=6.4"/>
+    <link rel="stylesheet" href="./styles.css?v=6.5"/>
 </head>
 <body class="overflow-x-hidden">
     <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-[100] flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
-    <div id="live-push-banner" class="hidden fixed top-16 inset-x-0 z-50 bg-deep-forest text-white border-b-2 border-emerald-accent shadow-2xl px-4 py-3">
-        <div class="max-w-lg mx-auto flex items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5"><span class="w-8 h-8 rounded-xl bg-emerald-accent text-deep-forest flex items-center justify-center shrink-0 animate-bounce"><span class="material-symbols-outlined text-[20px]">notifications_active</span></span><div><h4 id="live-push-title" class="text-xs font-extrabold text-emerald-300">تنبيه جديد</h4><p id="live-push-body" class="text-[11px] text-gray-200 line-clamp-2"></p></div></div>
-            <button onclick="dismissLivePushBanner()" class="text-xs bg-white/10 px-2.5 py-1 rounded-lg text-emerald-300 font-bold shrink-0">إغلاق</button>
-        </div>
-    </div>
-
     <header class="bg-white/90 dark:bg-[#0d1815]/90 backdrop-blur-xl fixed top-0 w-full z-40 shadow-sm h-16 flex flex-row-reverse justify-between items-center px-4 border-b border-emerald-500/15">
         <div class="flex items-center gap-2.5">
             <div class="text-left"><div class="flex items-center gap-1.5 justify-end"><span id="admin-status-chip" class="hidden text-[10px] bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-full font-bold">👑 المالك</span><span id="header-title" class="font-extrabold tracking-tight text-deep-forest dark:text-emerald-50 text-lg">صلخد الذكي</span></div><p class="text-[10px] text-slate-400 -mt-1">دليلك اليومي لخدمات المدينة</p></div>
-            <div onclick="handleSecretLogoTap()" class="w-10 h-10 rounded-full border-2 border-emerald-accent shadow-sm bg-deep-forest flex items-center justify-center cursor-pointer active:scale-90 transition-transform relative select-none"><img src="./icon-192.png?v=6.4" alt="صلخد الذكي" class="w-full h-full object-cover rounded-full"/><span id="header-pending-dot" class="hidden absolute -top-0.5 -right-0.5 w-3 h-3 bg-amber-400 border-2 border-white rounded-full"></span></div>
+            <div onclick="handleSecretLogoTap()" class="w-10 h-10 rounded-full border-2 border-emerald-accent shadow-sm bg-deep-forest flex items-center justify-center cursor-pointer active:scale-90 transition-transform relative select-none"><img src="./icon-192.png?v=6.5" alt="صلخد الذكي" class="w-full h-full object-cover rounded-full"/><span id="header-pending-dot" class="hidden absolute -top-0.5 -right-0.5 w-3 h-3 bg-amber-400 border-2 border-white rounded-full"></span></div>
         </div>
         <div class="flex items-center gap-1.5">
             <button onclick="toggleDarkMode()" title="الوضع الليلي" class="w-9 h-9 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 flex items-center justify-center"><span id="dark-mode-icon" class="material-symbols-outlined text-[19px]">dark_mode</span></button>
@@ -160,7 +153,7 @@
                 <div id="admin-transport-container" class="hidden space-y-2 p-3 rounded-2xl bg-sky-500/10"><div class="grid grid-cols-2 gap-2"><select id="admin-trans-type" class="rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"><option value="سرافيس وباصات">🚌 سرافيس وباصات</option><option value="تكسي وتوصيل">🚕 تكسي</option><option value="دليفري طلبات">🛵 دليفري</option><option value="نقل طلاب وموظفين">🚐 نقل طلاب</option></select><input id="admin-trans-phone" type="text" placeholder="رقم التواصل" class="rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"/></div><input id="admin-trans-title" type="text" placeholder="العنوان" class="w-full rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"/><div class="grid grid-cols-2 gap-2"><input id="admin-trans-location" type="text" placeholder="الموقع" class="rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"/><input id="admin-trans-desc" type="text" placeholder="التفاصيل" class="rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"/></div><button onclick="adminAddTransportUpdate()" class="w-full bg-deep-forest text-emerald-300 py-2.5 rounded-xl text-xs font-bold">نشر التحديث</button></div>
                 <div id="admin-emergency-container" class="hidden space-y-3"><div class="p-3 rounded-2xl bg-red-500/10 space-y-2"><input id="emg-edit-id" type="hidden" value=""/><input id="emg-title" type="text" placeholder="اسم الجهة" class="w-full rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"/><div class="grid grid-cols-2 gap-2"><input id="emg-subtitle" type="text" placeholder="الوصف" class="rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"/><input id="emg-phone" type="text" placeholder="الرقم" class="rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"/></div><div class="flex gap-2"><button onclick="saveEmergencyContact()" class="flex-1 bg-error text-white py-2 rounded-xl text-xs font-bold">حفظ</button><button onclick="resetEmergencyForm()" class="px-3 bg-slate-200 dark:bg-slate-800 rounded-xl text-xs font-bold">إفراغ</button></div></div><div id="admin-emergency-list" class="space-y-2"></div></div>
                 <div id="admin-approved-container" class="hidden space-y-2"></div>
-                <div id="admin-broadcast-container" class="hidden space-y-2.5"><select id="broadcast-type" class="w-full rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"><option value="emergency">🚨 طوارئ / جو</option><option value="service">💚 خدمي / عروض</option></select><input id="broadcast-title" type="text" placeholder="عنوان الإشعار" class="w-full rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"/><textarea id="broadcast-body" rows="2" placeholder="نص الإشعار..." class="w-full rounded-xl border-slate-300 dark:bg-deep-forest text-xs"></textarea><button onclick="sendAdminBroadcast()" class="w-full bg-emerald-600 text-white py-2.5 rounded-xl text-xs font-bold">بث الإشعار الآن</button><button type="button" onclick="copyMyFcmToken()" class="w-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200 py-2 rounded-xl text-[11px] font-bold">📋 نسخ رمز إشعارات الخلفية لجهازي (FCM Token)</button></div>
+                <div id="admin-broadcast-container" class="hidden space-y-2.5"><select id="broadcast-type" class="w-full rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"><option value="emergency">🚨 طوارئ / جو</option><option value="service">💚 خدمي / عروض</option></select><input id="broadcast-title" type="text" placeholder="عنوان الإشعار" class="w-full rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"/><textarea id="broadcast-body" rows="2" placeholder="نص الإشعار..." class="w-full rounded-xl border-slate-300 dark:bg-deep-forest text-xs"></textarea><button onclick="sendAdminBroadcast()" class="w-full bg-emerald-600 text-white py-2.5 rounded-xl text-xs font-bold">بث الإشعار الآن</button></div>
                 <div id="admin-owner-container" class="hidden space-y-3.5">
                     <div class="p-3 rounded-2xl bg-emerald-500/10 space-y-2"><h4 class="font-extrabold text-xs">🔒 تغيير كلمة سر حسابك</h4><div class="flex gap-2"><input id="owner-new-pin" type="password" placeholder="كلمة السر الجديدة (6 خانات+)" class="flex-1 rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"/><button onclick="changeOwnerPassword()" class="bg-deep-forest text-emerald-300 px-3 py-2 rounded-xl text-xs font-bold">تغيير</button></div></div>
                     <div class="p-3 rounded-2xl bg-amber-500/10 space-y-2"><h4 class="font-extrabold text-xs">💬 رسالة توجيه للمشرفين</h4><div class="flex gap-2"><input id="owner-directive-input" type="text" placeholder="اكتب توجيهاً..." class="flex-1 rounded-xl border-slate-300 dark:bg-deep-forest text-xs py-2"/><button onclick="updateStaffDirective()" class="bg-amber-600 text-white px-3 py-2 rounded-xl text-xs font-bold">تحديث</button></div></div>
@@ -204,6 +197,6 @@
     </div>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js" defer></script>
     <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-messaging-compat.js" defer></script>
-    <script src="./app.js?v=6.4" defer></script>
+    <script src="./app.js?v=6.5" defer></script>
 </body>
 </html>

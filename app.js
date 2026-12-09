@@ -234,6 +234,50 @@ async function postToTelegramChannel(payload) {
     }
 }
 
+let broadcastImageBlob = null;
+let broadcastImagePreviewUrl = '';
+
+function clearBroadcastImage() {
+    if (broadcastImagePreviewUrl) { try { URL.revokeObjectURL(broadcastImagePreviewUrl); } catch (e) {} }
+    broadcastImageBlob = null;
+    broadcastImagePreviewUrl = '';
+    const inp = document.getElementById('broadcast-image-input');
+    const wrap = document.getElementById('broadcast-image-preview-wrap');
+    const prev = document.getElementById('broadcast-image-preview');
+    const btn = document.getElementById('broadcast-image-picker-btn');
+    if (inp) inp.value = '';
+    if (prev) prev.src = '';
+    if (wrap) wrap.classList.add('hidden');
+    if (btn) btn.classList.remove('hidden');
+}
+
+async function handleBroadcastImageSelect(e) {
+    const file = e.target && e.target.files && e.target.files[0];
+    if (!file) return;
+    if (!file.type || !file.type.startsWith('image/')) {
+        showToast('يرجى اختيار ملف صورة فقط', 'error');
+        clearBroadcastImage();
+        return;
+    }
+    try {
+        const blob = await compressImageToBlob(file, 1000, 0.78);
+        if (broadcastImagePreviewUrl) { try { URL.revokeObjectURL(broadcastImagePreviewUrl); } catch (er) {} }
+        broadcastImageBlob = blob;
+        broadcastImagePreviewUrl = URL.createObjectURL(blob);
+        const wrap = document.getElementById('broadcast-image-preview-wrap');
+        const prev = document.getElementById('broadcast-image-preview');
+        const lbl = document.getElementById('broadcast-image-size-label');
+        const btn = document.getElementById('broadcast-image-picker-btn');
+        if (prev) prev.src = broadcastImagePreviewUrl;
+        if (lbl) lbl.innerText = `${Math.max(1, Math.round(blob.size / 1024))} KB • جاهزة للبث ✓`;
+        if (wrap) wrap.classList.remove('hidden');
+        if (btn) btn.classList.add('hidden');
+    } catch (err) {
+        showToast('تعذر معالجة الصورة', 'error');
+        clearBroadcastImage();
+    }
+}
+
 async function adminPostItemToTelegram(itemId) {
     const item = appItems.find(i => i.id === itemId);
     if (!item || !isStaff()) return;
@@ -538,8 +582,8 @@ async function showRealOSNotification(title, body, isEmergency = false) {
     }
 }
 
-function triggerDevicePushNotification(title, body, isEmergency = false) {
-    const n = { id: 'notif-' + Date.now(), ts: Date.now(), type: isEmergency ? 'emergency' : 'service', title, time: new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' }), body, read: false };
+function triggerDevicePushNotification(title, body, isEmergency = false, imageUrl = '') {
+    const n = { id: 'notif-' + Date.now(), ts: Date.now(), type: isEmergency ? 'emergency' : 'service', title, time: new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' }), body, imageUrl: safeImgUrl(imageUrl), read: false };
     lastSeenNotifId = n.id; appNotifications.unshift(n); safeSetLocal('salkhad_v4_notifs', appNotifications);
     if (isStaff()) pushPublicDataToCloud();
     renderNotifications();
@@ -722,12 +766,14 @@ function renderNotifications() {
     const canDel = isStaff() && (isOwner() || Boolean(authSession?.perms?.broadcast));
     list.innerHTML = !appNotifications.length ? `<p class="text-xs text-slate-400 text-center py-6">لا توجد إشعارات حالياً.</p>` : appNotifications.map(n => {
         const displayTime = n.ts ? formatArabicRelativeTime(n.ts, n.time) : (n.time || 'اليوم');
-        return `<div class="emerald-card border-r-4 ${n.type === 'emergency' ? 'border-r-error' : 'border-r-emerald-500'} rounded-2xl p-4"><div class="flex justify-between items-center gap-2 mb-1"><span class="font-extrabold text-xs ${n.type === 'emergency' ? 'text-error' : 'text-emerald-700 dark:text-emerald-300'}">${esc(n.title)}</span><div class="flex items-center gap-1.5 shrink-0"><span class="text-[10px] text-slate-400">${esc(displayTime)}</span>${canDel ? `<button data-act="del-notif" data-id="${safeId(n.id)}" class="p-1 rounded-lg bg-red-500/15 text-error" title="حذف الإشعار"><span class="material-symbols-outlined text-[15px]">delete</span></button>` : ''}</div></div><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(n.body)}</p></div>`;
+        return `<div class="emerald-card border-r-4 ${n.type === 'emergency' ? 'border-r-error' : 'border-r-emerald-500'} rounded-2xl p-4"><div class="flex justify-between items-center gap-2 mb-1"><span class="font-extrabold text-xs ${n.type === 'emergency' ? 'text-error' : 'text-emerald-700 dark:text-emerald-300'}">${esc(n.title)}</span><div class="flex items-center gap-1.5 shrink-0"><span class="text-[10px] text-slate-400">${esc(displayTime)}</span>${canDel ? `<button data-act="del-notif" data-id="${safeId(n.id)}" class="p-1 rounded-lg bg-red-500/15 text-error" title="حذف الإشعار"><span class="material-symbols-outlined text-[15px]">delete</span></button>` : ''}</div></div>${safeImgUrl(n.imageUrl) ? `<img src="${safeImgUrl(n.imageUrl)}" alt="${esc(n.title)}" loading="lazy" data-act="zoom-img" data-url="${safeImgUrl(n.imageUrl)}" class="w-full h-44 object-cover rounded-xl my-2 cursor-pointer border border-emerald-500/20"/>` : ''}<p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(n.body)}</p></div>`;
     }).join('');
 }
 async function deleteNotificationItem(id) {
     if (!isStaff()) return;
     if (!confirm('هل تريد حذف هذا الإشعار من التطبيق للجميع؟')) return;
+    const targetNotif = appNotifications.find(n => n.id === id);
+    if (targetNotif && targetNotif.imageUrl) deleteRemoteImage(targetNotif.imageUrl);
     appNotifications = appNotifications.filter(n => n.id !== id);
     safeSetLocal('salkhad_v4_notifs', appNotifications);
     await pushPublicDataToCloud();
@@ -1194,8 +1240,23 @@ async function sendAdminBroadcast() {
     const title = document.getElementById('broadcast-title').value.trim(), body = document.getElementById('broadcast-body').value.trim();
     if (!title || !body) { showToast('أدخل العنوان والنص', 'error'); return; }
     const isEmergency = document.getElementById('broadcast-type').value === 'emergency';
-    triggerDevicePushNotification(title, body, isEmergency);
+    const btn = document.getElementById('broadcast-submit-btn');
+    const origTxt = btn ? btn.innerText : 'بث الإشعار الآن';
+    let imageUrl = '';
+    if (broadcastImageBlob) {
+        if (btn) { btn.disabled = true; btn.innerText = 'جاري رفع الصورة والبث...'; }
+        try {
+            imageUrl = await uploadCompressedImage(broadcastImageBlob);
+        } catch (err) {
+            if (btn) { btn.disabled = false; btn.innerText = origTxt; }
+            showToast('تعذر رفع صورة الإشعار — تأكد من الإنترنت وحاول مجدداً', 'error');
+            return;
+        }
+        if (btn) { btn.disabled = false; btn.innerText = origTxt; }
+    }
+    triggerDevicePushNotification(title, body, isEmergency, imageUrl);
     document.getElementById('broadcast-title').value = ''; document.getElementById('broadcast-body').value = '';
+    clearBroadcastImage();
     logStaffActivity(`بث إشعاراً عاماً: ${title}`);
     if (isStaff() && (await ensureFreshToken())) {
         try {
@@ -1212,8 +1273,8 @@ async function sendAdminBroadcast() {
             }
         } catch (e) {}
         if (document.getElementById('broadcast-to-tg')?.checked) {
-            const tgOk = await postToTelegramChannel({ mode: 'broadcast', title, body, isEmergency });
-            if (tgOk) showToast('تم النشر أيضاً على قناة تليغرام @salkhad_smart ✈️');
+            const tgOk = await postToTelegramChannel({ mode: 'broadcast', title, body, isEmergency, images: imageUrl ? [imageUrl] : [] });
+            if (tgOk) showToast('تم النشر مع الصورة على قناة تليغرام @salkhad_smart ✈️');
         }
     }
 }
@@ -1310,7 +1371,7 @@ function initApp() {
     if (devicePushEnabled) setTimeout(() => initFcmBackgroundPush(), 1500);
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '7.4';
+    const CURRENT_APP_VER = '7.5';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

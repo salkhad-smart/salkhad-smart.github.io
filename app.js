@@ -393,7 +393,7 @@ let appPushSubsCount = 0;
 let appCityPulse = { ...DEFAULT_PULSE };
 let appStaffUids = {};
 let appStaffMeta = { ownerEmail: '', directive: 'مرحباً بفريق الإشراف! تأكد من تحديث الصيدلية المناوبة والمياه يومياً.', directiveTime: 'محدّث', moderators: [], activityLog: [] };
-let userFavorites = [], userVotedIds = [], myLocalSubmissions = [], myDeletedItemIds = safeGet('salkhad_my_deleted_ids', []), mySoldItemIds = safeGet('salkhad_my_sold_ids', []), readNotifIds = safeGet('salkhad_read_notif_ids', []);
+let userFavorites = [], userVotedIds = [], myLocalSubmissions = [], myDeletedItemIds = safeGet('salkhad_my_deleted_ids', []), mySoldItemIds = safeGet('salkhad_my_sold_ids', []), readNotifIds = safeGet('salkhad_read_notif_ids', []), readMessageIds = safeGet('salkhad_read_msg_ids', []), seenMessageIds = safeGet('salkhad_seen_msg_ids', null);
 let currentUser = null, authSession = null, devicePushEnabled = false;
 let currentModalSection = 'directory', currentModalFilter = 'الكل', currentModalHood = 'الكل', lastSeenNotifId = '', uniqueVisitorsCount = 1;
 
@@ -504,7 +504,14 @@ async function pullPublicFromCloud(silent = false) {
         const statsRes = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/stats/uniqueVisitors.json`);
         if (statsRes.ok) { const v = await statsRes.json(); if (typeof v === 'number' && v >= 1) { uniqueVisitorsCount = Math.max(uniqueVisitorsCount, v); renderVisitorBadge(); } }
         const msgRes = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/messages.json`);
-        if (msgRes.ok) { const mObj = await msgRes.json(); if (mObj && typeof mObj === 'object') { appMessages = Object.values(mObj).sort((a, b) => (b.ts || 0) - (a.ts || 0)); safeSetLocal('salkhad_v4_msgs', appMessages); } }
+        if (msgRes.ok) {
+            const mObj = await msgRes.json();
+            if (mObj && typeof mObj === 'object') {
+                appMessages = Object.values(mObj).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+                safeSetLocal('salkhad_v4_msgs', appMessages);
+                checkAndNotifyNewIncomingMessages();
+            }
+        }
         if (isStaff()) await pullPrivateStaffData();
         updateAllViews();
         updateCloudBadge(true, 'متصل ومحدّث الآن ✓');
@@ -789,8 +796,37 @@ function renderPulseAndDailyViews() {
     }
     setTxt('daily-view-water', `${appCityPulse.water} — ${appCityPulse.waterSub}`); setTxt('daily-view-bread', appCityPulse.bread); setTxt('daily-view-tanker', appCityPulse.tanker); setTxt('daily-view-gas', appCityPulse.gas); setTxt('daily-view-amp', appCityPulse.amp);
     setTxt('daily-view-stamp', `آخر تحديث: ${timeStr} (${appCityPulse.updatedBy || 'الإدارة'})`);
-    const bindVal = (id, val) => { const el = document.getElementById(id); if (el && el.dataset.bound !== '1' && document.activeElement !== el) { el.value = val || ''; el.dataset.bound = '1'; } };
-    bindVal('pulse-edit-pharmacy', appCityPulse.pharmacy); bindVal('pulse-edit-pharmacy-loc', appCityPulse.pharmacyLoc); bindVal('pulse-edit-trans', appCityPulse.transport); bindVal('pulse-edit-trans-sub', appCityPulse.transportSub); bindVal('pulse-edit-water', appCityPulse.water); bindVal('pulse-edit-water-sub', appCityPulse.waterSub); bindVal('daily-edit-bread', appCityPulse.bread); bindVal('daily-edit-tanker', appCityPulse.tanker); bindVal('daily-edit-gas', appCityPulse.gas); bindVal('daily-edit-amp', appCityPulse.amp);
+    populateAdminDailyForm(false);
+}
+
+
+function populateAdminDailyForm(force = false) {
+    const map = [
+        ['pulse-edit-pharmacy', appCityPulse.pharmacy],
+        ['pulse-edit-pharmacy-loc', appCityPulse.pharmacyLoc],
+        ['pulse-edit-trans', appCityPulse.transport],
+        ['pulse-edit-trans-sub', appCityPulse.transportSub],
+        ['pulse-edit-water', appCityPulse.water],
+        ['pulse-edit-water-sub', appCityPulse.waterSub],
+        ['daily-edit-bread', appCityPulse.bread],
+        ['daily-edit-tanker', appCityPulse.tanker],
+        ['daily-edit-gas', appCityPulse.gas],
+        ['daily-edit-amp', appCityPulse.amp]
+    ];
+    map.forEach(([id, val]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const cleanVal = (val && !String(val).startsWith('بانتظار التحديث')) ? val : '';
+        if (force || (el.dataset.dirty !== '1' && document.activeElement !== el)) {
+            el.value = cleanVal;
+            if (force) el.dataset.dirty = '0';
+        }
+        if (!el.dataset.dirtyWired) {
+            el.dataset.dirtyWired = '1';
+            el.addEventListener('input', () => { el.dataset.dirty = '1'; });
+        }
+    });
+    if (force) showToast('تمت تعبئة الخانات بالقيم الحالية ✓');
 }
 
 function formatArabicRelativeTime(ts, fallback = 'اليوم') {
@@ -916,7 +952,7 @@ function openSectionModal(section, presetFilter = 'الكل') {
     if (section === 'history') { icon.innerText = 'castle'; title.innerText = 'عن صلخد القلعة والتاريخ'; sub.innerText = 'حاضرة جنوبي جبل العرب'; filterBar.classList.add('hidden'); addBtn.classList.add('hidden'); document.getElementById('modal-section-body').innerHTML = `<div class="emerald-hero text-white p-5 rounded-3xl"><h4 class="text-lg font-extrabold text-emerald-300 mb-1">قلعة صلخد الأثرية (صرخد)</h4><p class="text-xs text-gray-200 leading-relaxed">ترتفع مدينة صلخد حوالي 1350 متراً عن سطح البحر جنوب محافظة السويداء، وتتوسطها قلعتها الشهيرة المشيدة فوق تل بركاني مخروطي تعاقبت عليه الحضارات النبطية والرومانية والأيوبية (1214 - 1247م).</p></div>`; return; }
     if (section === 'favorites') { icon.innerText = 'favorite'; title.innerText = 'مفضلتي المحفوظة ❤️'; sub.innerText = 'أرقامك وخدماتك المفضلة'; filterBar.classList.add('hidden'); addBtn.classList.add('hidden'); renderSectionItems(); return; }
     filterBar.classList.remove('hidden'); addBtn.classList.remove('hidden');
-    if (section === 'directory') { icon.innerText = 'storefront'; title.innerText = 'دليل صلخد الشامل'; sub.innerText = 'أطباء، صيدليات، تجميل، Gym، ومعلمو الصيانة'; renderFilterPills(['الكل', 'معلم صحية / كهربائي / صيانة أجهزة', 'صيدلية', 'طبيب / عيادة', 'مخابر وأشعة', 'كوافير رجالي', 'كوافير نسائي', 'عناية بالبشرة وتجميل', 'نادي رياضي / Gym', 'طاقة شمسية وكهربائيات', 'مطاعم ومأكولات']); }
+    if (section === 'directory') { icon.innerText = 'storefront'; title.innerText = 'دليل صلخد الشامل'; sub.innerText = 'أطباء، صيدليات، تجميل، Gym، ومعلمو الصيانة'; renderFilterPills(['الكل', 'معلم صحية / كهربائي / صيانة أجهزة', 'صيدلية', 'طبيب / عيادة', 'مخابر وأشعة', 'خدمات تمريضية', 'كوافير رجالي', 'كوافير نسائي', 'عناية بالبشرة وتجميل', 'نادي رياضي / Gym', 'طاقة شمسية وكهربائيات', 'مطاعم ومأكولات']); }
     else if (section === 'offers') { icon.innerText = 'local_offer'; title.innerText = 'عروض وحسومات اليوم'; sub.innerText = 'أقوى العروض اليومية في محلات ومطاعم صلخد'; renderFilterPills(['الكل', 'عروض وحسومات']); }
     else if (section === 'transport') { icon.innerText = 'local_taxi'; title.innerText = 'المواصلات، التكاسي، والدليفري'; sub.innerText = 'تحديثات السرافيس والتكاسي والتوصيل المنزلي'; renderFilterPills(['الكل', 'سرافيس وباصات', 'تكسي وتوصيل', 'دليفري طلبات', 'نقل طلاب وموظفين']); }
     else if (section === 'jobs') { icon.innerText = 'campaign'; title.innerText = 'الوظائف، التعليم، والعقارات'; sub.innerText = 'فرص العمل، الدورات، والإعلانات'; renderFilterPills(['الكل', 'تعليم ودورات', 'فرصة عمل', 'عقارات وإيجارات']); }
@@ -1193,14 +1229,76 @@ async function approveSoldFromReport(itemId, fbKey) {
     showToast('تم تأكيد «تم البيع ✓» وإغلاق الطلب بنجاح');
 }
 
+function getMyIncomingMessages() {
+    if (!currentUser) return [];
+    return appMessages.filter(m => {
+        if (!m || !m.id || m.fromUserId === currentUser.id) return false;
+        const toMeById = Boolean(m.toUserId && m.toUserId === currentUser.id);
+        const toMeByName = Boolean(currentUser.name && currentUser.name !== 'زائر جديد' && m.toName === currentUser.name);
+        const toAdmin = Boolean(isStaff() && (m.toName || '').includes('إدارة'));
+        return toMeById || toMeByName || toAdmin;
+    });
+}
+
+function checkAndNotifyNewIncomingMessages() {
+    const incoming = getMyIncomingMessages();
+    if (seenMessageIds === null) {
+        seenMessageIds = incoming.map(m => m.id).slice(0, 150);
+        safeSetLocal('salkhad_seen_msg_ids', seenMessageIds);
+        return;
+    }
+    const brandNew = incoming.filter(m => !seenMessageIds.includes(m.id));
+    if (!brandNew.length) return;
+    brandNew.forEach(m => seenMessageIds.push(m.id));
+    seenMessageIds = seenMessageIds.slice(-150);
+    safeSetLocal('salkhad_seen_msg_ids', seenMessageIds);
+    const newest = brandNew[0];
+    playStrongAlertFeedback(false);
+    showToast(`📩 رسالة جديدة من ${newest.fromName || 'مستخدم'}: ${newest.subject || ''}`);
+    showRealOSNotification(`رسالة جديدة من ${newest.fromName || 'مستخدم'}`, `${newest.subject || ''} — ${newest.body || ''}`, false);
+}
+
+function markMyMessagesRead(silent = false) {
+    const incoming = getMyIncomingMessages();
+    incoming.forEach(m => { if (m.id && !readMessageIds.includes(m.id)) readMessageIds.push(m.id); });
+    readMessageIds = readMessageIds.slice(-200);
+    safeSetLocal('salkhad_read_msg_ids', readMessageIds);
+    renderUserMessages();
+    if (!silent) showToast('تم تحديد جميع الرسائل كمقروءة ✓');
+}
+
 function renderUserMessages() {
     const c = document.getElementById('user-messages-list');
-    const myMsgs = appMessages.filter(m => m.toUserId === currentUser.id || m.toName === currentUser.name || m.fromUserId === currentUser.id || (isStaff() && (m.toName || '').includes('إدارة')));
-    document.getElementById('my-messages-count').innerText = myMsgs.length;
-    c.innerHTML = !myMsgs.length ? `<p class="text-xs text-slate-400 text-center py-2">لا توجد رسائل حالياً.</p>` : myMsgs.map(m => {
-        const mine = m.fromUserId === currentUser.id;
-        return `<div class="p-3 rounded-2xl ${mine ? 'bg-slate-500/10' : 'bg-emerald-500/10 border border-emerald-500/25'}"><div class="flex justify-between text-[11px] font-extrabold mb-0.5"><span>${mine ? '📤 إلى: ' + esc(m.toName) : '📥 من: ' + esc(m.fromName)}</span><span class="text-[10px] text-slate-400">${esc(m.time)}</span></div><p class="text-xs font-bold text-emerald-700 dark:text-emerald-300">${esc(m.subject)}</p><p class="text-xs text-slate-600 dark:text-slate-300">${esc(m.body)}</p>${!mine ? `<div class="mt-1.5 text-left"><button data-act="reply-msg" data-id="${safeId(m.id)}" class="text-[10px] bg-deep-forest text-emerald-300 px-2.5 py-1 rounded-lg font-bold">رد</button></div>` : ''}</div>`;
-    }).join('');
+    if (!c || !currentUser) return;
+    const myMsgs = appMessages.filter(m => m.toUserId === currentUser.id || (currentUser.name !== 'زائر جديد' && m.toName === currentUser.name) || m.fromUserId === currentUser.id || (isStaff() && (m.toName || '').includes('إدارة')));
+    const unreadIncoming = getMyIncomingMessages().filter(m => !readMessageIds.includes(m.id));
+    const unreadCount = unreadIncoming.length;
+
+    const cntEl = document.getElementById('my-messages-count');
+    if (cntEl) cntEl.innerText = myMsgs.length;
+    const unreadBadge = document.getElementById('my-unread-msgs-badge');
+    if (unreadBadge) {
+        unreadBadge.innerText = `${unreadCount} جديدة`;
+        unreadBadge.classList.toggle('hidden', unreadCount === 0);
+    }
+    const readBar = document.getElementById('my-msgs-read-bar');
+    if (readBar) readBar.classList.toggle('hidden', unreadCount === 0);
+    const navDot = document.getElementById('nav-msg-dot');
+    if (navDot) navDot.classList.toggle('hidden', unreadCount === 0);
+    const cardEl = document.getElementById('profile-messages-card');
+    if (cardEl) {
+        cardEl.classList.toggle('border-emerald-500', unreadCount > 0);
+        cardEl.classList.toggle('border-emerald-500/30', unreadCount === 0);
+    }
+
+    c.innerHTML = !myMsgs.length
+        ? `<div class="text-center py-5 text-xs text-slate-400"><span class="material-symbols-outlined text-3xl text-emerald-500/40 block mb-1">mark_email_read</span>لا توجد رسائل في صندوقك حالياً.</div>`
+        : myMsgs.map(m => {
+            const mine = m.fromUserId === currentUser.id;
+            const isUnread = !mine && !readMessageIds.includes(m.id);
+            const relTime = m.ts ? formatArabicRelativeTime(m.ts, m.time || 'الآن') : (m.time || 'الآن');
+            return `<div class="p-3.5 rounded-2xl ${mine ? 'bg-slate-500/10 border border-slate-500/15' : (isUnread ? 'bg-emerald-500/15 border-2 border-emerald-500/60 shadow-sm' : 'bg-emerald-500/10 border border-emerald-500/20')}"><div class="flex justify-between items-center gap-2 text-[11px] font-extrabold mb-1"><span class="flex items-center gap-1.5">${mine ? '📤 إلى: ' + esc(m.toName) : '📥 من: ' + esc(m.fromName)}${isUnread ? '<span class="text-[9px] bg-error text-white px-1.5 py-0.5 rounded-full">جديدة</span>' : ''}</span><span class="text-[10px] text-slate-400 shrink-0">${esc(relTime)}</span></div><p class="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 mb-0.5">${esc(m.subject)}</p><p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">${esc(m.body)}</p>${!mine ? `<div class="mt-2 flex justify-end"><button data-act="reply-msg" data-id="${safeId(m.id)}" class="text-[11px] bg-deep-forest text-emerald-300 px-3 py-1.5 rounded-xl font-bold flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">reply</span><span>رد سريع</span></button></div>` : ''}</div>`;
+        }).join('');
 }
 function openDirectMessageModal(toId = '', toName = '', subj = '') { document.getElementById('dm-to-userid').value = toId; document.getElementById('dm-to-name').value = toName; document.getElementById('dm-subject').value = subj ? 'بخصوص: ' + subj : ''; document.getElementById('dm-body').value = ''; document.getElementById('direct-message-modal').classList.remove('hidden'); document.getElementById('direct-message-modal').classList.add('flex'); }
 function closeDirectMessageModal() { document.getElementById('direct-message-modal').classList.add('hidden'); document.getElementById('direct-message-modal').classList.remove('flex'); }
@@ -1426,6 +1524,7 @@ function switchAdminSubTab(tab) {
         else { const hid = btn.classList.contains('hidden'); btn.className = (t === tab ? 'py-2 rounded-xl text-[11px] font-bold bg-deep-forest text-emerald-300' : 'py-2 rounded-xl text-[11px] font-bold bg-slate-100 dark:bg-slate-800') + (hid ? ' hidden' : ''); }
         c.classList.toggle('hidden', t !== tab);
     });
+    if (tab === 'daily') populateAdminDailyForm(false);
     if (tab === 'users') renderAdminUsersList();
     if (tab === 'stats') renderAdminWeeklyStats();
     if (tab === 'owner') renderOwnerManagementPanel();
@@ -1551,7 +1650,8 @@ async function adminDeleteItem(id) { const t = appItems.find(i => i.id === id); 
 
 async function saveCityPulseAndDailyAdmin() {
     appCityPulse = { pharmacy: document.getElementById('pulse-edit-pharmacy').value.trim() || appCityPulse.pharmacy, pharmacyLoc: document.getElementById('pulse-edit-pharmacy-loc').value.trim() || appCityPulse.pharmacyLoc, transport: document.getElementById('pulse-edit-trans').value.trim() || appCityPulse.transport, transportSub: document.getElementById('pulse-edit-trans-sub').value.trim() || appCityPulse.transportSub, water: document.getElementById('pulse-edit-water').value.trim() || appCityPulse.water, waterSub: document.getElementById('pulse-edit-water-sub').value.trim() || appCityPulse.waterSub, bread: document.getElementById('daily-edit-bread').value.trim() || appCityPulse.bread, tanker: document.getElementById('daily-edit-tanker').value.trim() || appCityPulse.tanker, gas: document.getElementById('daily-edit-gas').value.trim() || appCityPulse.gas, amp: document.getElementById('daily-edit-amp').value.trim() || appCityPulse.amp, updatedAtTs: Date.now(), updatedBy: authSession ? authSession.name : 'الإدارة' };
-    safeSetLocal('salkhad_v4_pulse', appCityPulse); await pushPublicDataToCloud(); logStaffActivity('حدّث نبض صلخد والأسعار'); updateAllViews();
+    ['pulse-edit-pharmacy','pulse-edit-pharmacy-loc','pulse-edit-trans','pulse-edit-trans-sub','pulse-edit-water','pulse-edit-water-sub','daily-edit-bread','daily-edit-tanker','daily-edit-gas','daily-edit-amp'].forEach(id => { const el = document.getElementById(id); if (el) el.dataset.dirty = '0'; });
+    safeSetLocal('salkhad_v4_pulse', appCityPulse); await pushPublicDataToCloud(); logStaffActivity('حدّث نبض صلخد والأسعار'); updateAllViews(); showToast('تم حفظ وتحديث نبض صلخد والأسعار بنجاح ✓');
     const pulsePushBody = `المناوبة: ${appCityPulse.pharmacy} | المياه: ${appCityPulse.water}`;
     triggerDevicePushNotification('تحديث الخدمات اليومية بصلخد', pulsePushBody);
     sendBackgroundPushViaWorker('تحديث الخدمات اليومية بصلخد', pulsePushBody, false).then(r => { if (r.ok && r.sent > 0) showToast(`وصل التنبيه بالخلفية إلى ${r.sent} جهاز 🔔`); });
@@ -1801,7 +1901,7 @@ function initApp() {
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
     setTimeout(() => { if (currentUser && currentUser.name && currentUser.name !== 'زائر جديد') syncUserProfileToCloud(); else maybeOpenWelcomeRegisterModal(); }, 3500);
-    const CURRENT_APP_VER = '7.7.2';
+    const CURRENT_APP_VER = '7.8';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});
@@ -1863,7 +1963,14 @@ document.addEventListener('click', (e) => {
     }
     if (act === 'reply-msg') {
         const m = appMessages.find(x => safeId(x.id) === id);
-        if (m) openDirectMessageModal(m.fromUserId || '', m.fromName || '', m.subject || '');
+        if (m) {
+            if (m.id && !readMessageIds.includes(m.id)) {
+                readMessageIds.push(m.id);
+                safeSetLocal('salkhad_read_msg_ids', readMessageIds);
+                renderUserMessages();
+            }
+            openDirectMessageModal(m.fromUserId || '', m.fromName || '', m.subject || '');
+        }
         return;
     }
     const item = appItems.find(x => safeId(x.id) === id);

@@ -312,13 +312,15 @@ async function initFcmBackgroundPush() {
     try {
         const reg = await navigator.serviceWorker.ready;
         let sub = await reg.pushManager.getSubscription();
-        if (!sub) {
+        let subJson = sub ? sub.toJSON() : null;
+        if (!sub || !subJson || !subJson.endpoint || !subJson.keys || !subJson.keys.p256dh || !subJson.keys.auth) {
+            if (sub) { try { await sub.unsubscribe(); } catch (uErr) {} }
             sub = await reg.pushManager.subscribe({
                 userVisibleOnly: true,
                 applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
             });
+            subJson = sub ? sub.toJSON() : null;
         }
-        const subJson = sub.toJSON();
         if (subJson && subJson.endpoint && subJson.keys) {
             const devKey = 'dev_' + subJson.endpoint.slice(-24).replace(/[^a-zA-Z0-9_-]/g, '');
             await fetch(`${FIREBASE_DB_URL}/salkhad_v4/push_subs/${devKey}.json`, {
@@ -331,6 +333,26 @@ async function initFcmBackgroundPush() {
     } catch (e) {
         return null;
     }
+}
+
+async function sendBackgroundPushViaWorker(title, body, isEmergency = false) {
+    if (!isStaff() || !(await ensureFreshToken())) return { ok: false, sent: 0, total: 0 };
+    try {
+        const res = await fetch(PUSH_WORKER_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken: authSession.idToken, uid: authSession.uid, title, body, isEmergency })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+            if (typeof data.total === 'number') {
+                appPushSubsCount = Math.max(0, data.total - (data.cleaned || 0));
+                renderBroadcastSubsCount();
+            }
+            return { ok: true, sent: data.sent || 0, total: data.total || 0 };
+        }
+    } catch (e) {}
+    return { ok: false, sent: 0, total: 0 };
 }
 
 function esc(s) {
@@ -367,6 +389,7 @@ const DEFAULT_NOTIFICATIONS = [
 
 let appItems = [], appPendingItems = [], appReports = [], appNotifications = [], appEmergencyContacts = [], appMessages = [];
 let appRegisteredUsers = [];
+let appPushSubsCount = 0;
 let appCityPulse = { ...DEFAULT_PULSE };
 let appStaffUids = {};
 let appStaffMeta = { ownerEmail: '', directive: 'مرحباً بفريق الإشراف! تأكد من تحديث الصيدلية المناوبة والمياه يومياً.', directiveTime: 'محدّث', moderators: [], activityLog: [] };
@@ -493,12 +516,13 @@ async function pullPrivateStaffData() {
     if (!isStaff()) return;
     if (!(await ensureFreshToken())) return;
     try {
-        const [pRes, rRes, sRes, uRes, regRes] = await Promise.all([
+        const [pRes, rRes, sRes, uRes, regRes, subRes] = await Promise.all([
             fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending.json${authQuery()}`),
             fetch(`${FIREBASE_DB_URL}/salkhad_v4/reports.json${authQuery()}`),
             fetch(`${FIREBASE_DB_URL}/salkhad_v4/staff_meta.json${authQuery()}`),
             isOwner() ? fetch(`${FIREBASE_DB_URL}/salkhad_v4/staff.json${authQuery()}`) : Promise.resolve({ ok: false }),
-            fetch(`${FIREBASE_DB_URL}/salkhad_v4/users.json${authQuery()}`)
+            fetch(`${FIREBASE_DB_URL}/salkhad_v4/users.json${authQuery()}`),
+            fetch(`${FIREBASE_DB_URL}/salkhad_v4/push_subs.json${authQuery()}`)
         ]);
         if (pRes.ok) { const pObj = await pRes.json(); appPendingItems = pObj ? Object.entries(pObj).map(([k, v]) => ({ ...v, _fbKey: k })).sort((a, b) => (b.ts || 0) - (a.ts || 0)) : []; }
         if (rRes.ok) { const rObj = await rRes.json(); appReports = rObj ? Object.entries(rObj).map(([k, v]) => ({ ...v, _fbKey: k })).sort((a, b) => (b.ts || 0) - (a.ts || 0)) : []; }
@@ -509,6 +533,11 @@ async function pullPrivateStaffData() {
             appRegisteredUsers = regObj && typeof regObj === 'object'
                 ? Object.entries(regObj).map(([k, v]) => ({ ...(v || {}), id: (v && v.id) || k })).filter(x => x && x.name && x.name !== 'زائر جديد').sort((a, b) => (b.joinedAt || 0) - (a.joinedAt || 0))
                 : [];
+        }
+        if (subRes && subRes.ok) {
+            const subObj = await subRes.json();
+            appPushSubsCount = (subObj && typeof subObj === 'object') ? Object.values(subObj).filter(v => v && v.endpoint && v.keys).length : 0;
+            renderBroadcastSubsCount();
         }
     } catch (e) {}
 }
@@ -637,12 +666,28 @@ async function toggleDevicePushNotifications() {
     }
     updatePushToggleUI();
 }
+function dismissHomePushBanner() {
+    const hb = document.getElementById('home-push-banner');
+    if (hb) hb.classList.add('hidden');
+    safeSetLocal('salkhad_home_push_dismissed_ts', Date.now());
+}
+function renderBroadcastSubsCount() {
+    const el = document.getElementById('broadcast-subs-count');
+    if (el) el.innerText = `${appPushSubsCount} جهاز`;
+}
 function updatePushToggleUI() {
     const btn = document.getElementById('push-toggle-btn');
     const card = document.getElementById('push-prompt-card');
+    const homeBanner = document.getElementById('home-push-banner');
     const supported = 'Notification' in window;
     const actuallyOn = devicePushEnabled && (!supported || Notification.permission === 'granted');
     if (card) card.classList.toggle('hidden', actuallyOn);
+    if (homeBanner) {
+        const dismissedTs = Number(safeGet('salkhad_home_push_dismissed_ts', 0));
+        const dismissedRecently = dismissedTs && (Date.now() - dismissedTs) < 7 * 24 * 3600 * 1000;
+        const hideHome = !supported || actuallyOn || Notification.permission === 'denied' || dismissedRecently;
+        homeBanner.classList.toggle('hidden', hideHome);
+    }
     if (!btn) return;
     if (supported && Notification.permission === 'denied') {
         btn.innerText = 'محظورة بالمتصفح';
@@ -1418,57 +1463,6 @@ function renderAdminWeeklyStats() {
     c.innerHTML = `<div class="emerald-hero text-white p-4 rounded-2xl border border-emerald-500/35"><div class="flex items-center justify-between mb-1"><span class="text-[10px] bg-emerald-500/25 text-emerald-200 px-2.5 py-0.5 rounded-full font-bold">📊 ملخص آخر 7 أيام</span><span class="text-[10px] text-gray-300">للمالك فقط</span></div><h4 class="text-sm font-extrabold text-emerald-300 mt-1">${hasWeeklyActivity ? `الأكثر طلباً هذا الأسبوع: ${topWeek.icon} ${esc(topWeek.label)}` : `أكبر قسم حالياً: ${topWeek.icon} ${esc(topWeek.label)}`}</h4><p class="text-[11px] text-gray-300 mt-0.5">${hasWeeklyActivity ? `سجّل ${topWeek.weekCount} إعلان جديد خلال آخر 7 أيام من أصل ${weeklyItems.length} إعلان.` : 'لا توجد إعلانات جديدة خلال آخر 7 أيام — الأرقام أدناه تعرض الإجمالي.'}</p></div><div class="grid grid-cols-2 gap-2.5"><div class="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 text-center"><strong class="block text-xl font-extrabold text-emerald-700 dark:text-emerald-300">${weeklyItems.length}</strong><span class="text-[11px] text-slate-500 dark:text-slate-300">إعلانات جديدة هالأسبوع</span></div><div class="p-3 rounded-2xl bg-sky-500/10 border border-sky-500/25 text-center"><strong class="block text-xl font-extrabold text-sky-700 dark:text-sky-300">${weeklyUsers.length}</strong><span class="text-[11px] text-slate-500 dark:text-slate-300">حسابات جديدة هالأسبوع</span></div><div class="p-3 rounded-2xl bg-teal-500/10 border border-teal-500/25 text-center"><strong class="block text-xl font-extrabold text-teal-700 dark:text-teal-300">${soldMarketCount} / ${marketItems.length}</strong><span class="text-[11px] text-slate-500 dark:text-slate-300">مباع في البيع الحر</span></div><div class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-center"><strong class="block text-xl font-extrabold text-amber-700 dark:text-amber-300">${Number(uniqueVisitorsCount || 1).toLocaleString('en-US')}</strong><span class="text-[11px] text-slate-500 dark:text-slate-300">إجمالي الزوار الفريدين</span></div></div><div class="p-3.5 rounded-2xl bg-slate-500/5 border border-emerald-500/15 space-y-2.5"><h5 class="text-xs font-extrabold">توزيع الإعلانات حسب القسم</h5>${barsHtml}</div><div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 flex justify-between text-[11px] font-bold text-slate-600 dark:text-slate-300"><span>⏳ معلّق: ${appPendingItems.length}</span><span>🚩 بلاغات: ${appReports.length}</span><span>👥 الحسابات: ${appRegisteredUsers.length}</span></div>`;
 }
 
-const SALKHAD_MEDICAL_DIRECTORY_DATA = [{"id": "med-salkhad-center-salam", "category": "directory", "tag": "طبيب / عيادة", "title": "مركز السلام للعلاج الفيزيائي", "location": "صلخد", "phone": "غير محدد", "desc": "علاج فيزيائي وتأهيل حركي. أوقات الدوام: الاثنين، الثلاثاء، الخميس، والسبت من 9:00 صباحاً حتى 9:00 مساءً."}, {"id": "med-salkhad-dr-ramzi-shoufi", "category": "directory", "tag": "طبيب / عيادة", "title": "د. رمزي سلمان الشوفي", "location": "صلخد – شارع السيد على الطريق الرئيسي", "phone": "غير محدد", "desc": "اختصاصي جراحة عامة."}, {"id": "med-salkhad-dr-anwar-shomari", "category": "directory", "tag": "طبيب / عيادة", "title": "د. أنور الشومري", "location": "صلخد", "phone": "016750247", "desc": "طب الأسنان وجراحتها."}, {"id": "med-salkhad-dr-rihab-siyagha", "category": "directory", "tag": "طبيب / عيادة", "title": "د. رحاب صياغة", "location": "صلخد", "phone": "غير محدد", "desc": "طب وتجميل الأسنان."}, {"id": "med-salkhad-dr-maher-sabbagh", "category": "directory", "tag": "طبيب / عيادة", "title": "د. ماهر الصباغ", "location": "صلخد – مقابل مركز البريد، الطابق الثالث", "phone": "غير محدد", "desc": "طب الأسنان وجراحتها."}, {"id": "med-salkhad-dr-mohammad-bouarab", "category": "directory", "tag": "طبيب / عيادة", "title": "د. محمد بو عرب", "location": "صلخد", "phone": "016750111", "desc": "طب الأسنان وجراحتها."}, {"id": "med-salkhad-dr-mudar-daw", "category": "directory", "tag": "طبيب / عيادة", "title": "د. مضر ضو", "location": "صلخد", "phone": "016751315", "desc": "طب الأسنان وجراحتها."}, {"id": "med-salkhad-dr-ihsan-joudiyeh", "category": "directory", "tag": "طبيب / عيادة", "title": "د. إحسان محمد جودية", "location": "صلخد – الشارع الرئيسي", "phone": "غير محدد", "desc": "اختصاصي أمراض داخلية (باطنية)."}, {"id": "med-salkhad-dr-iyad-mawan", "category": "directory", "tag": "طبيب / عيادة", "title": "د. إياد موان", "location": "صلخد", "phone": "016225667", "desc": "اختصاصي أمراض داخلية (باطنية)."}, {"id": "med-salkhad-dr-walid-halabi", "category": "directory", "tag": "طبيب / عيادة", "title": "د. وليد الحلبي", "location": "صلخد", "phone": "016750771", "desc": "اختصاصي أمراض داخلية (باطنية)."}, {"id": "med-salkhad-dr-iman-jounoud", "category": "directory", "tag": "طبيب / عيادة", "title": "د. إيمان جنود", "location": "صلخد", "phone": "016751434", "desc": "اختصاصية طب وجراحة العيون."}, {"id": "med-salkhad-dr-safwan-shoufi", "category": "directory", "tag": "طبيب / عيادة", "title": "د. صفوان الشوفي", "location": "صلخد", "phone": "016753510", "desc": "اختصاصي طب وجراحة العيون."}, {"id": "med-salkhad-dr-basel-shomari", "category": "directory", "tag": "طبيب / عيادة", "title": "د. باسل سلمان الشومري", "location": "صلخد – حي الثورة", "phone": "غير محدد", "desc": "طب عام."}, {"id": "med-salkhad-dr-bahjat-shammas", "category": "directory", "tag": "طبيب / عيادة", "title": "د. بهجات الشماس", "location": "صلخد", "phone": "016741100", "desc": "طب عام."}, {"id": "med-salkhad-dr-tharwat-abdelkhalek", "category": "directory", "tag": "طبيب / عيادة", "title": "د. ثروت فؤاد عبد الخالق", "location": "منطقة صلخد – ملح", "phone": "غير محدد", "desc": "طب عام."}, {"id": "med-salkhad-dr-insaf-abouzeidan", "category": "directory", "tag": "طبيب / عيادة", "title": "د. إنصاف مشاري أبو زيدان", "location": "صلخد – ساحة عين الزمان", "phone": "غير محدد", "desc": "اختصاصية أمراض جلدية وتناسلية."}, {"id": "med-salkhad-dr-amara-ghazali", "category": "directory", "tag": "طبيب / عيادة", "title": "د. أمارة زيد غزالي", "location": "منطقة صلخد – ملح", "phone": "غير محدد", "desc": "اختصاصية أمراض النساء والتوليد."}, {"id": "med-salkhad-dr-hatem-maghribi", "category": "directory", "tag": "طبيب / عيادة", "title": "د. حاتم سلمان المغربي", "location": "صلخد", "phone": "غير محدد", "desc": "اختصاصي أمراض عصبية."}, {"id": "med-salkhad-dr-mounes-aboumansour", "category": "directory", "tag": "طبيب / عيادة", "title": "د. مؤنس أبو منصور", "location": "صلخد", "phone": "016750975", "desc": "اختصاصي أمراض الدم والأورام."}, {"id": "med-salkhad-ph-jumana-jaber", "category": "directory", "tag": "صيدلية", "title": "صيدلية جومانا جابر", "location": "صلخد – شارع السيد (الطريق الرئيسي)", "phone": "0966895722", "desc": "دوام 24 ساعة من السبت إلى الخميس (مغلقة يوم الجمعة)."}, {"id": "med-salkhad-ph-niqabiya", "category": "directory", "tag": "صيدلية", "title": "صيدلية صلخد النقابية", "location": "صلخد – بناء نقابة المعلمين", "phone": "016750680", "desc": "صيدلية نقابية في مدينة صلخد."}, {"id": "med-salkhad-ph-jumana-jabbour", "category": "directory", "tag": "صيدلية", "title": "صيدلية جمانة جبور", "location": "صلخد – شارع السيد الرئيس", "phone": "016753004", "desc": "صيدلية في مدينة صلخد."}, {"id": "med-salkhad-ph-william-daw", "category": "directory", "tag": "صيدلية", "title": "صيدلية ضو (وليم ضو)", "location": "مدينة صلخد", "phone": "016751405", "desc": "صيدلية في مدينة صلخد."}, {"id": "med-salkhad-ph-umayya-hamza", "category": "directory", "tag": "صيدلية", "title": "صيدلية أمية (أمية حمزة)", "location": "صلخد – شارع السيد الرئيس", "phone": "غير محدد", "desc": "أوقات الدوام: يومياً من 9:00 صباحاً حتى 9:00 مساءً."}, {"id": "med-salkhad-ph-raneem-ghajari", "category": "directory", "tag": "صيدلية", "title": "صيدلية رنيم (رنيم الغجري)", "location": "صلخد – مقابل مفرق امتان", "phone": "غير محدد", "desc": "صيدلية في مدينة صلخد."}, {"id": "med-salkhad-ph-samah", "category": "directory", "tag": "صيدلية", "title": "صيدلية السماح", "location": "صلخد – الساحة العامة", "phone": "غير محدد", "desc": "صيدلية في الساحة العامة بصلخد."}, {"id": "med-salkhad-ph-balad-imtan", "category": "directory", "tag": "صيدلية", "title": "صيدلية البلد (رامي ملاك)", "location": "بلدة امتان – منطقة صلخد", "phone": "غير محدد", "desc": "صيدلية في بلدة امتان."}, {"id": "med-salkhad-ph-hadeel-huya", "category": "directory", "tag": "صيدلية", "title": "صيدلية الهديل (هديل الشوفي)", "location": "بلدة الهويا – منطقة صلخد", "phone": "غير محدد", "desc": "صيدلية في بلدة الهويا."}, {"id": "med-salkhad-lab-ruwaida-jabbour", "category": "directory", "tag": "مخابر وأشعة", "title": "مخبر الدكتورة رويدة جبور للتحاليل الطبية", "location": "صلخد – الشارع الرئيسي، بناء الريشاني", "phone": "غير محدد", "desc": "مخبر تحاليل طبية. الدوام من السبت إلى الخميس، من 8:00 صباحاً حتى 2:00 ظهراً."}];
-
-async function importSalkhadMedicalDirectory() {
-    if (!isOwner()) { showToast('هذه الميزة مخصّصة للمالك فقط', 'error'); return; }
-    const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
-    const existingIds = new Set(appItems.map(i => i.id));
-    const existingTitles = new Set(appItems.map(i => norm(i.title)));
-    const toAdd = [];
-    const baseTs = Date.now();
-    SALKHAD_MEDICAL_DIRECTORY_DATA.forEach((entry, idx) => {
-        if (existingIds.has(entry.id) || existingTitles.has(norm(entry.title))) return;
-        toAdd.push({
-            id: entry.id,
-            ts: baseTs - idx,
-            category: entry.category,
-            tag: entry.tag,
-            title: entry.title,
-            price: '',
-            sold: false,
-            location: entry.location,
-            phone: entry.phone,
-            desc: entry.desc,
-            imageUrl: '',
-            images: [],
-            status: 'approved',
-            author: 'دليل صلخد الطبي',
-            authorId: 'salkhad-medical-seed',
-            rating: 5.0,
-            votes: 1,
-            createdAt: 'دليل صلخد الطبي'
-        });
-    });
-    if (!toAdd.length) {
-        showToast('جميع بطاقات دليل صلخد الطبي (29 بطاقة) موجودة مسبقاً ✓');
-        return;
-    }
-    if (!confirm(`سيتم إضافة ${toAdd.length} بطاقة طبية مستقلة (أطباء، صيدليات، مخبر، ومركز علاج فيزيائي) إلى الدليل بدون حذف أي منشور حالي. متابعة؟`)) return;
-    appItems = [...appItems, ...toAdd];
-    safeSetLocal('salkhad_v4_items', appItems);
-    const saved = await pushPublicDataToCloud();
-    if (!saved) {
-        const addedIds = new Set(toAdd.map(x => x.id));
-        appItems = appItems.filter(i => !addedIds.has(i.id));
-        safeSetLocal('salkhad_v4_items', appItems);
-        return;
-    }
-    logStaffActivity(`استورد دليل صلخد الطبي (${toAdd.length} بطاقة)`);
-    updateAllViews();
-    showToast(`تم استيراد ${toAdd.length} بطاقة من دليل صلخد الطبي بنجاح ✓`);
-}
-
 async function changeOwnerPassword() {
     if (!isStaff()) return;
     const newPassword = document.getElementById('owner-new-pin').value.trim();
@@ -1520,6 +1514,7 @@ function renderAdminLists() {
         return `<div class="p-3 rounded-2xl ${isSoldReq ? 'bg-teal-500/10 border border-teal-500/30' : 'bg-red-500/10 border border-red-500/30'} text-xs space-y-1"><div class="flex justify-between font-bold ${isSoldReq ? 'text-teal-700 dark:text-teal-300' : 'text-error'}"><span>${isSoldReq ? '🏷️' : '🚩'} ${esc(r.reason)}</span><span class="text-[10px] text-slate-400">${esc(r.time)}</span></div><p class="font-bold">على إعلان: ${esc(r.itemTitle)}</p>${r.notes ? `<p>${esc(r.notes)}</p>` : ''}<div class="flex gap-2 pt-1.5">${isSoldReq ? `<button data-act="approve-sold-report" data-id="${safeId(r.itemId)}" data-key="${safeId(r._fbKey)}" class="flex-1 bg-teal-600 text-white py-1.5 rounded-xl text-[11px] font-bold">تأكيد «تم البيع ✓»</button>` : `<button data-act="del-reported" data-id="${safeId(r.itemId)}" data-key="${safeId(r._fbKey)}" class="flex-1 bg-error text-white py-1.5 rounded-xl text-[11px] font-bold">حذف الإعلان</button>`}<button data-act="dismiss-report" data-key="${safeId(r._fbKey)}" class="px-3 bg-slate-200 dark:bg-slate-800 py-1.5 rounded-xl text-[11px] font-bold">إغلاق</button></div></div>`;
     }).join('');
     renderAdminUsersList();
+    renderBroadcastSubsCount();
     if (isOwner()) renderAdminWeeklyStats();
     aCont.innerHTML = !appItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد منشورات بعد.</p>` : appItems.map(item => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 flex justify-between items-center gap-2"><div class="min-w-0"><span class="text-[10px] text-emerald-600 font-bold">${esc(item.tag)}${item.price ? ' • 💰 ' + esc(item.price) : ''}${item.sold ? ' • ✓ تم البيع' : ''}</span><h5 class="font-bold text-xs truncate ${item.sold ? 'line-through text-slate-400' : ''}">${esc(item.title)}</h5></div><div class="flex gap-1 shrink-0">${item.category === 'marketplace' ? `<button data-act="toggle-sold-staff" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl ${item.sold ? 'bg-rose-500/15 text-rose-600' : 'bg-teal-500/15 text-teal-600'}" title="${item.sold ? 'إعادة للبيع' : 'تحديد كـ تم البيع'}"><span class="material-symbols-outlined text-[16px]">${item.sold ? 'replay' : 'sell'}</span></button>` : ''}<button data-act="post-item-tg" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-sky-500/15 text-sky-600" title="نشر على قناة تليغرام"><span class="material-symbols-outlined text-[16px]">send</span></button><button data-act="edit-item" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-amber-500/15 text-amber-700"><span class="material-symbols-outlined text-[16px]">edit</span></button><button data-act="del-post-staff" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-red-500/15 text-error"><span class="material-symbols-outlined text-[16px]">delete</span></button></div></div>`).join('');
 }
@@ -1557,7 +1552,9 @@ async function adminDeleteItem(id) { const t = appItems.find(i => i.id === id); 
 async function saveCityPulseAndDailyAdmin() {
     appCityPulse = { pharmacy: document.getElementById('pulse-edit-pharmacy').value.trim() || appCityPulse.pharmacy, pharmacyLoc: document.getElementById('pulse-edit-pharmacy-loc').value.trim() || appCityPulse.pharmacyLoc, transport: document.getElementById('pulse-edit-trans').value.trim() || appCityPulse.transport, transportSub: document.getElementById('pulse-edit-trans-sub').value.trim() || appCityPulse.transportSub, water: document.getElementById('pulse-edit-water').value.trim() || appCityPulse.water, waterSub: document.getElementById('pulse-edit-water-sub').value.trim() || appCityPulse.waterSub, bread: document.getElementById('daily-edit-bread').value.trim() || appCityPulse.bread, tanker: document.getElementById('daily-edit-tanker').value.trim() || appCityPulse.tanker, gas: document.getElementById('daily-edit-gas').value.trim() || appCityPulse.gas, amp: document.getElementById('daily-edit-amp').value.trim() || appCityPulse.amp, updatedAtTs: Date.now(), updatedBy: authSession ? authSession.name : 'الإدارة' };
     safeSetLocal('salkhad_v4_pulse', appCityPulse); await pushPublicDataToCloud(); logStaffActivity('حدّث نبض صلخد والأسعار'); updateAllViews();
-    triggerDevicePushNotification('تحديث الخدمات اليومية بصلخد', `المناوبة: ${appCityPulse.pharmacy} | المياه: ${appCityPulse.water}`);
+    const pulsePushBody = `المناوبة: ${appCityPulse.pharmacy} | المياه: ${appCityPulse.water}`;
+    triggerDevicePushNotification('تحديث الخدمات اليومية بصلخد', pulsePushBody);
+    sendBackgroundPushViaWorker('تحديث الخدمات اليومية بصلخد', pulsePushBody, false).then(r => { if (r.ok && r.sent > 0) showToast(`وصل التنبيه بالخلفية إلى ${r.sent} جهاز 🔔`); });
     if (document.getElementById('daily-to-tg')?.checked) {
         const tgOk = await postToTelegramChannel({ mode: 'pulse', pulse: appCityPulse });
         if (tgOk) showToast('تم تحديث النبض ونشره على تليغرام ✈️');
@@ -1592,6 +1589,7 @@ async function saveEmergencyContact() {
     if (id) { const t = appEmergencyContacts.find(x => x.id === id); if (t) Object.assign(t, { title, subtitle, phone }); }
     else appEmergencyContacts.unshift({ id: 'emg-' + Date.now(), title, subtitle, phone, highlight: true });
     safeSetLocal('salkhad_v4_emg', appEmergencyContacts); await pushPublicDataToCloud(); logStaffActivity(`حدّث رقم الطوارئ: ${title}`); resetEmergencyForm(); updateAllViews(); triggerDevicePushNotification('تحديث رقم طوارئ', `${title}: ${phone}`, true);
+    sendBackgroundPushViaWorker('🚨 تحديث رقم طوارئ', `${title}: ${phone}`, true).then(r => { if (r.ok && r.sent > 0) showToast(`تم إرسال تنبيه الطوارئ إلى ${r.sent} جهاز 🚨`); });
 }
 async function deleteEmergencyContact(id) { appEmergencyContacts = appEmergencyContacts.filter(x => x.id !== id); safeSetLocal('salkhad_v4_emg', appEmergencyContacts); await pushPublicDataToCloud(); updateAllViews(); }
 async function sendAdminBroadcast() {
@@ -1617,19 +1615,12 @@ async function sendAdminBroadcast() {
     clearBroadcastImage();
     logStaffActivity(`بث إشعاراً عاماً: ${title}`);
     if (isStaff() && (await ensureFreshToken())) {
-        try {
-            const res = await fetch(PUSH_WORKER_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ idToken: authSession.idToken, uid: authSession.uid, title, body, isEmergency })
-            });
-            const data = await res.json();
-            if (res.ok && data.ok) {
-                showToast(`تم البث بالخلفية بنجاح إلى ${data.sent || 0} جهاز 🔔`);
-            } else {
-                showToast('تم النشر داخل التطبيق (تأكد من إعدادات الوسيط)', 'warning');
-            }
-        } catch (e) {}
+        const pushRes = await sendBackgroundPushViaWorker(title, body, isEmergency);
+        if (pushRes.ok) {
+            showToast(`تم البث بالخلفية بنجاح إلى ${pushRes.sent} جهاز 🔔`);
+        } else {
+            showToast('تم النشر داخل التطبيق (تأكد من إعدادات الوسيط)', 'warning');
+        }
         if (document.getElementById('broadcast-to-tg')?.checked) {
             const tgOk = await postToTelegramChannel({ mode: 'broadcast', title, body, isEmergency, images: imageUrl ? [imageUrl] : [] });
             if (tgOk) showToast('تم النشر مع الصورة على قناة تليغرام @salkhad_smart ✈️');
@@ -1797,13 +1788,20 @@ function initApp() {
     myLocalSubmissions = safeGet('salkhad_my_pending', []);
     userFavorites = safeGet('salkhad_favorites_v3', []);
     userVotedIds = safeGet('salkhad_voted_v3', []);
-    devicePushEnabled = safeGet('salkhad_push_enabled', false) && (!('Notification' in window) || Notification.permission === 'granted');
+    const permGranted = ('Notification' in window) && Notification.permission === 'granted';
+    if (permGranted && safeGet('salkhad_push_enabled', null) === null) {
+        safeSetLocal('salkhad_push_enabled', true);
+    }
+    devicePushEnabled = permGranted ? safeGet('salkhad_push_enabled', true) : false;
     appNotifications = appNotifications.map(n => ({ ...n, read: readNotifIds.includes(n.id) })); if (appNotifications.length > 0) lastSeenNotifId = appNotifications[0].id;
-    if (devicePushEnabled) setTimeout(() => initFcmBackgroundPush(), 1500);
+    if (devicePushEnabled) {
+        setTimeout(() => initFcmBackgroundPush(), 1200);
+        window.addEventListener('online', () => { if (devicePushEnabled) initFcmBackgroundPush(); });
+    }
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
     setTimeout(() => { if (currentUser && currentUser.name && currentUser.name !== 'زائر جديد') syncUserProfileToCloud(); else maybeOpenWelcomeRegisterModal(); }, 3500);
-    const CURRENT_APP_VER = '7.7.1';
+    const CURRENT_APP_VER = '7.7.2';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

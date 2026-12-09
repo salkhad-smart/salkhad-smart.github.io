@@ -1,6 +1,6 @@
-const CACHE_NAME = 'salkhad-smart-v7.8-secure';
+const CACHE_NAME = 'salkhad-smart-v7.8.1-secure';
 const FONT_CACHE = 'salkhad-fonts-v1';
-const ASSETS = ['./', './index.html', './styles.css?v=7.1', './app.js?v=7.8', './manifest.json', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png', './apple-touch-icon.png'];
+const ASSETS = ['./', './index.html', './styles.css?v=7.1', './app.js?v=7.8.1', './manifest.json', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

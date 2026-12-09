@@ -960,7 +960,7 @@ function openSectionModal(section, presetFilter = 'الكل') {
     else if (section === 'initiatives') { icon.innerText = 'handshake'; title.innerText = 'المبادرات المجتمعية والتكافل'; sub.innerText = 'منشورات أهلية مستقلة للأدوية ونداءات الدم'; renderFilterPills(['الكل', 'دواء متوفر / مطلوب']); }
     renderSectionItems();
 }
-function renderFilterPills(tags) { document.getElementById('modal-filter-bar').innerHTML = tags.map(t => `<button onclick="openSectionModal('${currentModalSection}', '${t}')" class="px-3 py-1 rounded-full text-xs font-bold shrink-0 ${currentModalFilter === t ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-deep-forest border border-emerald-500/20'}">${t}</button>`).join(''); }
+function renderFilterPills(tags) { const bar = document.getElementById('modal-filter-bar'); bar.innerHTML = tags.map(t => `<button onclick="openSectionModal('${currentModalSection}', '${t}')" data-active="${currentModalFilter === t ? '1' : '0'}" class="px-3 py-1.5 rounded-full text-xs font-bold shrink-0 ${currentModalFilter === t ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-deep-forest border border-emerald-500/20'}">${t}</button>`).join(''); const act = bar.querySelector('[data-active="1"]'); if (act && act.scrollIntoView) setTimeout(() => act.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }), 50); }
 function renderSectionItems() {
     const body = document.getElementById('modal-section-body');
     let items = currentModalSection === 'favorites' ? appItems.filter(i => userFavorites.includes(i.id)) : appItems.filter(i => i.category === currentModalSection);
@@ -1901,7 +1901,7 @@ function initApp() {
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
     setTimeout(() => { if (currentUser && currentUser.name && currentUser.name !== 'زائر جديد') syncUserProfileToCloud(); else maybeOpenWelcomeRegisterModal(); }, 3500);
-    const CURRENT_APP_VER = '7.8';
+    const CURRENT_APP_VER = '7.8.1';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

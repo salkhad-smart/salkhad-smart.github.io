@@ -4,7 +4,10 @@ const AUTH_BASE = "https://identitytoolkit.googleapis.com/v1";
 const SECURE_TOKEN_URL = "https://securetoken.googleapis.com/v1/token";
 const VAPID_PUBLIC_KEY = "BMAARWfjgneNKBFExuCRPCh7EUylGllg3GwF1Z4mXUZ7GOOGzAfIvD4AMMkaL6UPJrNAEmuoHcLBenom7fp37E4";
 const PUSH_WORKER_URL = "https://salkhad-push.munafjamoll451.workers.dev";
-let pendingUploadImageBlob = null;
+const MAX_AD_IMAGES = 4;
+let subImageEntries = []; // [{ type: 'blob', blob, previewUrl, sizeKb } | { type: 'url', url }]
+let lightboxImages = [];
+let lightboxIndex = 0;
 
 function safeImgUrl(url) {
     if (!url || typeof url !== 'string') return '';
@@ -13,13 +16,60 @@ function safeImgUrl(url) {
     return '';
 }
 
-function openImageLightbox(url) {
-    const clean = safeImgUrl(url);
-    if (!clean) return;
-    const m = document.getElementById('image-lightbox-modal');
+function getItemImages(item) {
+    if (!item) return [];
+    const list = [];
+    if (Array.isArray(item.images)) {
+        item.images.forEach(u => { const c = safeImgUrl(u); if (c && !list.includes(c)) list.push(c); });
+    }
+    const single = safeImgUrl(item.imageUrl || '');
+    if (single && !list.includes(single)) list.push(single);
+    return list;
+}
+
+function buildItemImagesGalleryHTML(imgs, title, heightClass = 'h-44') {
+    if (!imgs || !imgs.length) return '';
+    const safeListAttr = esc(imgs.join('|'));
+    if (imgs.length === 1) {
+        return `<img src="${imgs[0]}" alt="${esc(title)}" loading="lazy" data-act="zoom-img" data-url="${imgs[0]}" data-imgs="${safeListAttr}" data-idx="0" class="w-full ${heightClass} object-cover rounded-xl mb-2.5 cursor-pointer border border-emerald-500/20 bg-slate-900/20"/>`;
+    }
+    const gridCols = imgs.length === 2 ? 'grid-cols-2' : (imgs.length === 3 ? 'grid-cols-3' : 'grid-cols-2');
+    const tileH = imgs.length >= 3 ? 'h-28' : 'h-36';
+    return `<div class="relative mb-2.5"><div class="grid ${gridCols} gap-1.5">${imgs.map((u, idx) => `<img src="${u}" alt="${esc(title)}" loading="lazy" data-act="zoom-img" data-url="${u}" data-imgs="${safeListAttr}" data-idx="${idx}" class="w-full ${tileH} object-cover rounded-xl cursor-pointer border border-emerald-500/20 bg-slate-900/20"/>`).join('')}</div><span class="pointer-events-none absolute top-2 left-2 bg-black/70 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">📷 ${imgs.length} صور</span></div>`;
+}
+
+function renderLightboxCurrent() {
     const img = document.getElementById('lightbox-img');
-    if (img) img.src = clean;
+    const prev = document.getElementById('lightbox-prev');
+    const next = document.getElementById('lightbox-next');
+    const cnt = document.getElementById('lightbox-counter');
+    if (!lightboxImages.length) return;
+    if (img) img.src = lightboxImages[lightboxIndex];
+    const multi = lightboxImages.length > 1;
+    if (prev) prev.classList.toggle('hidden', !multi);
+    if (next) next.classList.toggle('hidden', !multi);
+    if (cnt) {
+        cnt.classList.toggle('hidden', !multi);
+        cnt.innerText = `${lightboxIndex + 1} / ${lightboxImages.length}`;
+    }
+}
+
+function openImageLightbox(url, imgsList = null, startIdx = 0) {
+    const list = (Array.isArray(imgsList) && imgsList.length)
+        ? imgsList.map(safeImgUrl).filter(Boolean)
+        : [safeImgUrl(url)].filter(Boolean);
+    if (!list.length) return;
+    lightboxImages = list;
+    lightboxIndex = Math.max(0, Math.min(startIdx || 0, list.length - 1));
+    renderLightboxCurrent();
+    const m = document.getElementById('image-lightbox-modal');
     if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+}
+
+function stepImageLightbox(delta) {
+    if (lightboxImages.length <= 1) return;
+    lightboxIndex = (lightboxIndex + delta + lightboxImages.length) % lightboxImages.length;
+    renderLightboxCurrent();
 }
 
 function closeImageLightbox() {
@@ -27,40 +77,54 @@ function closeImageLightbox() {
     const img = document.getElementById('lightbox-img');
     if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
     if (img) img.src = '';
+    lightboxImages = [];
+    lightboxIndex = 0;
 }
 
 function clearSubImage() {
-    pendingUploadImageBlob = null;
+    subImageEntries.forEach(en => { if (en.previewUrl) try { URL.revokeObjectURL(en.previewUrl); } catch (e) {} });
+    subImageEntries = [];
     const inp = document.getElementById('sub-image-input');
-    const urlInp = document.getElementById('sub-image-url');
-    const wrap = document.getElementById('sub-image-preview-wrap');
-    const prev = document.getElementById('sub-image-preview');
-    const box = document.getElementById('sub-image-picker-box');
-    const hint = document.getElementById('sub-image-hint');
     if (inp) inp.value = '';
-    if (urlInp) urlInp.value = '';
-    if (prev) prev.src = '';
-    if (wrap) wrap.classList.add('hidden');
-    if (box) box.classList.remove('hidden');
-    if (hint) hint.classList.remove('hidden');
+    renderSubImagesGrid();
 }
 
-function showExistingSubImagePreview(url) {
-    const clean = safeImgUrl(url);
-    if (!clean) { clearSubImage(); return; }
-    pendingUploadImageBlob = null;
-    const urlInp = document.getElementById('sub-image-url');
-    const wrap = document.getElementById('sub-image-preview-wrap');
-    const prev = document.getElementById('sub-image-preview');
-    const lbl = document.getElementById('sub-image-size-label');
+function removeSubImageAt(idx) {
+    const rem = subImageEntries.splice(idx, 1)[0];
+    if (rem && rem.previewUrl) try { URL.revokeObjectURL(rem.previewUrl); } catch (e) {}
+    renderSubImagesGrid();
+}
+
+function renderSubImagesGrid() {
+    const grid = document.getElementById('sub-images-grid');
     const box = document.getElementById('sub-image-picker-box');
+    const lbl = document.getElementById('sub-image-picker-label');
     const hint = document.getElementById('sub-image-hint');
-    if (urlInp) urlInp.value = clean;
-    if (prev) prev.src = clean;
-    if (lbl) lbl.innerText = 'صورة مرفقة ✓';
-    if (wrap) wrap.classList.remove('hidden');
-    if (box) box.classList.add('hidden');
+    if (!grid) return;
+    if (!subImageEntries.length) {
+        grid.innerHTML = '';
+        grid.classList.add('hidden');
+        if (box) box.classList.remove('hidden');
+        if (lbl) lbl.innerText = `إضافة صور للغرض أو العرض (حتى ${MAX_AD_IMAGES} صور • اختياري)`;
+        if (hint) hint.classList.remove('hidden');
+        return;
+    }
+    grid.classList.remove('hidden');
     if (hint) hint.classList.add('hidden');
+    if (box) box.classList.toggle('hidden', subImageEntries.length >= MAX_AD_IMAGES);
+    if (lbl) lbl.innerText = `إضافة صورة أخرى (${subImageEntries.length}/${MAX_AD_IMAGES})`;
+    grid.innerHTML = subImageEntries.map((en, idx) => {
+        const src = en.type === 'url' ? en.url : en.previewUrl;
+        const badge = en.type === 'url' ? 'مرفقة ✓' : `${en.sizeKb} KB`;
+        return `<div class="relative"><img src="${src}" alt="معاينة" class="w-full h-24 object-cover rounded-xl border border-emerald-500/30"/><button type="button" data-act="rm-sub-img" data-idx="${idx}" class="absolute top-1 left-1 w-6 h-6 rounded-full bg-black/75 text-white flex items-center justify-center" title="حذف"><span class="material-symbols-outlined text-[14px]">close</span></button><span class="absolute bottom-1 right-1 bg-black/70 text-emerald-300 text-[9px] font-bold px-1.5 py-0.5 rounded-full">${badge}</span></div>`;
+    }).join('');
+}
+
+function loadExistingSubImages(item) {
+    clearSubImage();
+    const imgs = getItemImages(item);
+    subImageEntries = imgs.slice(0, MAX_AD_IMAGES).map(u => ({ type: 'url', url: u }));
+    renderSubImagesGrid();
 }
 
 function compressImageToBlob(file, maxDim = 800, quality = 0.72) {
@@ -97,32 +161,32 @@ function compressImageToBlob(file, maxDim = 800, quality = 0.72) {
 }
 
 async function handleSubImageSelect(e) {
-    const file = e.target && e.target.files && e.target.files[0];
-    if (!file) return;
-    if (!file.type || !file.type.startsWith('image/')) {
-        showToast('يرجى اختيار ملف صورة فقط', 'error');
-        clearSubImage();
+    const files = Array.from((e.target && e.target.files) || []);
+    if (!files.length) return;
+    const remaining = MAX_AD_IMAGES - subImageEntries.length;
+    if (remaining <= 0) {
+        showToast(`الحد الأقصى ${MAX_AD_IMAGES} صور لكل إعلان`, 'warning');
+        e.target.value = '';
         return;
     }
-    try {
-        const blob = await compressImageToBlob(file);
-        pendingUploadImageBlob = blob;
-        const urlInp = document.getElementById('sub-image-url');
-        if (urlInp) urlInp.value = '';
-        const prev = document.getElementById('sub-image-preview');
-        const wrap = document.getElementById('sub-image-preview-wrap');
-        const lbl = document.getElementById('sub-image-size-label');
-        const box = document.getElementById('sub-image-picker-box');
-        const hint = document.getElementById('sub-image-hint');
-        if (prev) prev.src = URL.createObjectURL(blob);
-        if (lbl) lbl.innerText = `${Math.max(1, Math.round(blob.size / 1024))} KB • جاهزة للرفع ✓`;
-        if (wrap) wrap.classList.remove('hidden');
-        if (box) box.classList.add('hidden');
-        if (hint) hint.classList.add('hidden');
-    } catch (err) {
-        showToast('تعذر معالجة الصورة، جرّب صورة أخرى', 'error');
-        clearSubImage();
+    const picked = files.slice(0, remaining);
+    if (files.length > remaining) showToast(`تم اختيار أول ${remaining} صور فقط (الحد الأقصى ${MAX_AD_IMAGES})`, 'warning');
+    for (const file of picked) {
+        if (!file.type || !file.type.startsWith('image/')) continue;
+        try {
+            const blob = await compressImageToBlob(file);
+            subImageEntries.push({
+                type: 'blob',
+                blob,
+                previewUrl: URL.createObjectURL(blob),
+                sizeKb: Math.max(1, Math.round(blob.size / 1024))
+            });
+        } catch (err) {
+            showToast('تعذر معالجة إحدى الصور', 'error');
+        }
     }
+    e.target.value = '';
+    renderSubImagesGrid();
 }
 
 async function uploadCompressedImage(blob) {
@@ -147,6 +211,10 @@ async function deleteRemoteImage(url) {
             body: JSON.stringify({ idToken: authSession.idToken, uid: authSession.uid, url: clean })
         });
     } catch (e) {}
+}
+
+function deleteAllItemImages(item) {
+    getItemImages(item).forEach(u => deleteRemoteImage(u));
 }
 
 function urlBase64ToUint8Array(base64String) {
@@ -656,7 +724,7 @@ function buildItemCardHTML(item) {
     const deleteBtnHtml = canStaffDel
         ? `<button data-act="del-post-staff" data-id="${sid}" class="bg-red-500/15 text-error px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1 mr-auto" title="حذف المنشور"><span class="material-symbols-outlined text-[14px]">delete</span><span>حذف</span></button>`
         : (isMyPost ? `<button data-act="del-post-user" data-id="${sid}" class="bg-red-500/15 text-error px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1 mr-auto" title="حذف منشوري"><span class="material-symbols-outlined text-[14px]">delete</span><span>حذف منشوري</span></button>` : '');
-    return `<div class="emerald-card p-4 rounded-2xl"><div class="flex justify-between items-start gap-2 mb-1.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full">${esc(item.tag)}</span><button data-act="upvote" data-id="${sid}" class="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">⭐ ${esc(item.rating || 4.9)} (${esc(item.votes || 5)})</button></div><div class="flex items-center gap-0.5"><button data-act="fav" data-id="${sid}" class="p-1 rounded-lg ${isFav ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'}"><span class="material-symbols-outlined text-[18px] ${isFav ? 'icon-filled' : ''}">favorite</span></button><button data-act="share" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-emerald-500"><span class="material-symbols-outlined text-[18px]">share</span></button><button data-act="report" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-error" title="إبلاغ"><span class="material-symbols-outlined text-[17px]">flag</span></button></div></div>${safeImgUrl(item.imageUrl) ? `<img src="${safeImgUrl(item.imageUrl)}" alt="${esc(item.title)}" loading="lazy" data-act="zoom-img" data-url="${safeImgUrl(item.imageUrl)}" class="w-full h-44 object-cover rounded-xl mb-2.5 cursor-pointer border border-emerald-500/20 bg-slate-900/20"/>` : ''}<h4 class="font-extrabold text-sm mb-1">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2.5">${esc(item.desc)}</p><div class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-emerald-500">location_on</span><span>${esc(item.location)} • <strong>${esc(item.author || 'مواطن')}</strong></span></div><div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-500/15">${hasPhone ? `<button data-act="wa" data-id="${sid}" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">chat</span><span>واتساب</span></button><button data-act="call" data-id="${sid}" class="bg-deep-forest text-emerald-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">call</span><span>${esc(item.phone)}</span></button>` : ''}<button data-act="dm-item" data-id="${sid}" class="bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">mail</span><span>رسالة</span></button>${deleteBtnHtml}</div></div>`;
+    return `<div class="emerald-card p-4 rounded-2xl"><div class="flex justify-between items-start gap-2 mb-1.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full">${esc(item.tag)}</span><button data-act="upvote" data-id="${sid}" class="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">⭐ ${esc(item.rating || 4.9)} (${esc(item.votes || 5)})</button></div><div class="flex items-center gap-0.5"><button data-act="fav" data-id="${sid}" class="p-1 rounded-lg ${isFav ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'}"><span class="material-symbols-outlined text-[18px] ${isFav ? 'icon-filled' : ''}">favorite</span></button><button data-act="share" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-emerald-500"><span class="material-symbols-outlined text-[18px]">share</span></button><button data-act="report" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-error" title="إبلاغ"><span class="material-symbols-outlined text-[17px]">flag</span></button></div></div>${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-44")}<h4 class="font-extrabold text-sm mb-1">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2.5">${esc(item.desc)}</p><div class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-emerald-500">location_on</span><span>${esc(item.location)} • <strong>${esc(item.author || 'مواطن')}</strong></span></div><div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-500/15">${hasPhone ? `<button data-act="wa" data-id="${sid}" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">chat</span><span>واتساب</span></button><button data-act="call" data-id="${sid}" class="bg-deep-forest text-emerald-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">call</span><span>${esc(item.phone)}</span></button>` : ''}<button data-act="dm-item" data-id="${sid}" class="bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">mail</span><span>رسالة</span></button>${deleteBtnHtml}</div></div>`;
 }
 
 function openSectionModal(section, presetFilter = 'الكل') {
@@ -775,7 +843,7 @@ function openEditItemModal(itemId) {
     document.getElementById('sub-edit-item-id').value = t.id; document.getElementById('sub-author-realname').value = t.author || ''; document.getElementById('sub-identity-proof').value = 'تعديل مشرف';
     document.getElementById('sub-category').value = t.category; document.getElementById('sub-tag').value = t.tag; document.getElementById('sub-title').value = t.title;
     document.getElementById('sub-location').value = t.location; document.getElementById('sub-phone').value = t.phone === 'غير محدد' ? '' : (t.phone || ''); document.getElementById('sub-desc').value = t.desc;
-    if (t.imageUrl) showExistingSubImagePreview(t.imageUrl); else clearSubImage();
+    loadExistingSubImages(t);
     document.getElementById('submit-modal').classList.remove('hidden'); document.getElementById('submit-modal').classList.add('flex');
 }
 function closeSubmitModal() { clearSubImage(); document.getElementById('submit-modal').classList.add('hidden'); document.getElementById('submit-modal').classList.remove('flex'); }
@@ -790,36 +858,47 @@ async function handleUserSubmission(e) {
     }
     const subBtn = document.getElementById('sub-submit-btn');
     const origBtnText = subBtn ? subBtn.innerText : 'إرسال الطلب للمشرفين';
-    let imageUrl = safeImgUrl(document.getElementById('sub-image-url')?.value || '');
-    if (pendingUploadImageBlob) {
-        if (subBtn) { subBtn.disabled = true; subBtn.innerText = 'جاري رفع الصورة...'; }
-        try {
-            imageUrl = await uploadCompressedImage(pendingUploadImageBlob);
-        } catch (err) {
-            if (subBtn) { subBtn.disabled = false; subBtn.innerText = origBtnText; }
-            showToast('تعذر رفع الصورة — تأكد من الإنترنت أو أزل الصورة وحاول مجدداً', 'error');
-            return;
+    const finalImages = [];
+    const blobsCount = subImageEntries.filter(x => x.type === 'blob').length;
+    let uploadedSoFar = 0;
+    if (blobsCount > 0 && subBtn) { subBtn.disabled = true; subBtn.innerText = `جاري رفع الصور (1/${blobsCount})...`; }
+    try {
+        for (const en of subImageEntries) {
+            if (en.type === 'url') {
+                const c = safeImgUrl(en.url);
+                if (c) finalImages.push(c);
+            } else if (en.type === 'blob') {
+                uploadedSoFar++;
+                if (subBtn) subBtn.innerText = `جاري رفع الصور (${uploadedSoFar}/${blobsCount})...`;
+                const u = await uploadCompressedImage(en.blob);
+                finalImages.push(u);
+            }
         }
+    } catch (err) {
         if (subBtn) { subBtn.disabled = false; subBtn.innerText = origBtnText; }
+        showToast('تعذر رفع الصور — تأكد من الإنترنت أو أزل الصور وحاول مجدداً', 'error');
+        return;
     }
+    if (subBtn) { subBtn.disabled = false; subBtn.innerText = origBtnText; }
+    const imageUrl = finalImages[0] || '';
     const realName = document.getElementById('sub-author-realname').value.trim(), idProof = document.getElementById('sub-identity-proof').value.trim(), category = document.getElementById('sub-category').value, tag = document.getElementById('sub-tag').value, title = document.getElementById('sub-title').value.trim(), location = document.getElementById('sub-location').value.trim(), phone = document.getElementById('sub-phone').value.trim() || currentUser.contact || 'غير محدد', desc = document.getElementById('sub-desc').value.trim();
     currentUser.name = realName; currentUser.identityProof = idProof; safeSetLocal('salkhad_user_profile_v3', currentUser);
 
     if (editId && isStaff()) {
         const ex = appItems.find(i => i.id === editId);
         if (ex) {
-            if (ex.imageUrl && ex.imageUrl !== imageUrl) deleteRemoteImage(ex.imageUrl);
-            Object.assign(ex, { category, tag, title, location, phone, desc, imageUrl, author: realName, createdAt: 'معدّل الآن' });
+            getItemImages(ex).forEach(oldU => { if (!finalImages.includes(oldU)) deleteRemoteImage(oldU); });
+            Object.assign(ex, { category, tag, title, location, phone, desc, imageUrl, images: finalImages, author: realName, createdAt: 'معدّل الآن' });
         }
         safeSetLocal('salkhad_v4_items', appItems); await pushPublicDataToCloud(); logStaffActivity(`عدّل الإعلان: ${title}`);
         closeSubmitModal(); updateAllViews(); showToast('تم حفظ التعديلات ✓'); return;
     }
     if (isStaff()) {
-        appItems.unshift({ id: 'item-' + Date.now(), category, tag, title, location, phone, desc, imageUrl, status: 'approved', author: realName, authorId: currentUser.id, rating: 5.0, votes: 1, createdAt: 'الآن' });
+        appItems.unshift({ id: 'item-' + Date.now(), category, tag, title, location, phone, desc, imageUrl, images: finalImages, status: 'approved', author: realName, authorId: currentUser.id, rating: 5.0, votes: 1, createdAt: 'الآن' });
         safeSetLocal('salkhad_v4_items', appItems); await pushPublicDataToCloud(); logStaffActivity(`نشر خدمة مباشرة: ${title}`);
         document.getElementById('user-submit-form').reset(); closeSubmitModal(); updateAllViews(); showToast('تم النشر مباشرة ✓'); return;
     }
-    const pendingObj = { id: 'item-' + Date.now(), ts: Date.now(), category, tag, title, location, phone, desc, imageUrl, author: realName, authorId: currentUser.id, identityProof: idProof, createdAt: 'الآن' };
+    const pendingObj = { id: 'item-' + Date.now(), ts: Date.now(), category, tag, title, location, phone, desc, imageUrl, images: finalImages, author: realName, authorId: currentUser.id, identityProof: idProof, createdAt: 'الآن' };
     myLocalSubmissions.unshift(pendingObj); safeSetLocal('salkhad_my_pending', myLocalSubmissions);
     try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pendingObj) }); } catch (err) {}
     document.getElementById('user-submit-form').reset(); closeSubmitModal(); updateAllViews();
@@ -1002,7 +1081,7 @@ function renderOwnerManagementPanel() {
 
 function renderAdminLists() {
     const pCont = document.getElementById('admin-pending-container'), rCont = document.getElementById('admin-reports-container'), aCont = document.getElementById('admin-approved-container');
-    pCont.innerHTML = !appPendingItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد طلبات معلقة حالياً ✓</p>` : appPendingItems.map(item => `<div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30"><div class="flex justify-between text-[10px] mb-1"><span class="font-bold text-amber-800 dark:text-amber-300">${esc(item.tag)}</span><span>${esc(item.author)}</span></div>${safeImgUrl(item.imageUrl) ? `<img src="${safeImgUrl(item.imageUrl)}" alt="${esc(item.title)}" loading="lazy" data-act="zoom-img" data-url="${safeImgUrl(item.imageUrl)}" class="w-full h-36 object-cover rounded-xl my-2 cursor-pointer border border-amber-500/30"/>` : ''}<h4 class="font-extrabold text-sm">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 my-1">${esc(item.desc)}</p><div class="text-[11px] bg-white/70 dark:bg-deep-forest rounded-xl p-2 mb-2.5"><strong>التوثيق السري (للمشرفين فقط):</strong> ${esc(item.identityProof || 'غير مرفق')}</div><div class="flex gap-2"><button data-act="approve-pending" data-key="${safeId(item._fbKey)}" class="flex-1 bg-emerald-600 text-white py-2 rounded-xl text-xs font-bold">موافقة ونشر + رسالة دعم</button><button data-act="reject-pending" data-key="${safeId(item._fbKey)}" class="px-3 bg-red-100 text-error py-2 rounded-xl text-xs font-bold">رفض</button></div></div>`).join('');
+    pCont.innerHTML = !appPendingItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد طلبات معلقة حالياً ✓</p>` : appPendingItems.map(item => `<div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30"><div class="flex justify-between text-[10px] mb-1"><span class="font-bold text-amber-800 dark:text-amber-300">${esc(item.tag)}</span><span>${esc(item.author)}</span></div>${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-36")}<h4 class="font-extrabold text-sm">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 my-1">${esc(item.desc)}</p><div class="text-[11px] bg-white/70 dark:bg-deep-forest rounded-xl p-2 mb-2.5"><strong>التوثيق السري (للمشرفين فقط):</strong> ${esc(item.identityProof || 'غير مرفق')}</div><div class="flex gap-2"><button data-act="approve-pending" data-key="${safeId(item._fbKey)}" class="flex-1 bg-emerald-600 text-white py-2 rounded-xl text-xs font-bold">موافقة ونشر + رسالة دعم</button><button data-act="reject-pending" data-key="${safeId(item._fbKey)}" class="px-3 bg-red-100 text-error py-2 rounded-xl text-xs font-bold">رفض</button></div></div>`).join('');
     rCont.innerHTML = !appReports.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد بلاغات حالياً ✓</p>` : appReports.map(r => `<div class="p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs space-y-1"><div class="flex justify-between font-bold text-error"><span>🚩 ${esc(r.reason)}</span><span class="text-[10px] text-slate-400">${esc(r.time)}</span></div><p class="font-bold">على إعلان: ${esc(r.itemTitle)}</p>${r.notes ? `<p>${esc(r.notes)}</p>` : ''}<div class="flex gap-2 pt-1.5"><button data-act="del-reported" data-id="${safeId(r.itemId)}" data-key="${safeId(r._fbKey)}" class="flex-1 bg-error text-white py-1.5 rounded-xl text-[11px] font-bold">حذف الإعلان</button><button data-act="dismiss-report" data-key="${safeId(r._fbKey)}" class="px-3 bg-slate-200 dark:bg-slate-800 py-1.5 rounded-xl text-[11px] font-bold">إغلاق البلاغ</button></div></div>`).join('');
     aCont.innerHTML = !appItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد منشورات بعد.</p>` : appItems.map(item => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 flex justify-between items-center gap-2"><div><span class="text-[10px] text-emerald-600 font-bold">${esc(item.tag)}</span><h5 class="font-bold text-xs">${esc(item.title)}</h5></div><div class="flex gap-1"><button data-act="edit-item" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-amber-500/15 text-amber-700"><span class="material-symbols-outlined text-[16px]">edit</span></button><button data-act="del-post-staff" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-red-500/15 text-error"><span class="material-symbols-outlined text-[16px]">delete</span></button></div></div>`).join('');
 }
@@ -1010,7 +1089,7 @@ function renderAdminLists() {
 async function adminApprovePending(fbKey) {
     const t = appPendingItems.find(i => i._fbKey === fbKey); if (!t) return;
     lastPublicWriteTs = Date.now();
-    const newItem = { id: t.id || ('item-' + Date.now()), category: t.category || 'directory', tag: t.tag || 'خدمات عامة', title: t.title, location: t.location || 'صلخد', phone: t.phone || 'غير محدد', desc: t.desc || '', imageUrl: safeImgUrl(t.imageUrl || ''), status: 'approved', author: t.author || 'مواطن', authorId: t.authorId || '', rating: 5.0, votes: 1, createdAt: 'تمت الموافقة الآن' };
+    const newItem = { id: t.id || ('item-' + Date.now()), category: t.category || 'directory', tag: t.tag || 'خدمات عامة', title: t.title, location: t.location || 'صلخد', phone: t.phone || 'غير محدد', desc: t.desc || '', imageUrl: getItemImages(t)[0] || '', images: getItemImages(t), status: 'approved', author: t.author || 'مواطن', authorId: t.authorId || '', rating: 5.0, votes: 1, createdAt: 'تمت الموافقة الآن' };
     appItems.unshift(newItem);
     safeSetLocal('salkhad_v4_items', appItems);
     const saved = await pushPublicDataToCloud();
@@ -1028,9 +1107,9 @@ async function adminApprovePending(fbKey) {
     updateAllViews();
     triggerDevicePushNotification(`إضافة جديدة: ${t.tag}`, `تم نشر "${t.title}" في صلخد الذكي.`);
 }
-async function adminRejectPending(fbKey) { const t = appPendingItems.find(i => i._fbKey === fbKey); if (t && t.imageUrl) deleteRemoteImage(t.imageUrl); appPendingItems = appPendingItems.filter(i => i._fbKey !== fbKey); try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending/${fbKey}.json${authQuery()}`, { method: 'DELETE' }); } catch (e) {} logStaffActivity('رفض طلباً معلقاً'); updateAllViews(); showToast('تم رفض الطلب', 'warning'); }
+async function adminRejectPending(fbKey) { const t = appPendingItems.find(i => i._fbKey === fbKey); if (t) deleteAllItemImages(t); appPendingItems = appPendingItems.filter(i => i._fbKey !== fbKey); try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending/${fbKey}.json${authQuery()}`, { method: 'DELETE' }); } catch (e) {} logStaffActivity('رفض طلباً معلقاً'); updateAllViews(); showToast('تم رفض الطلب', 'warning'); }
 async function dismissReport(fbKey) { appReports = appReports.filter(r => r._fbKey !== fbKey); try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/reports/${fbKey}.json${authQuery()}`, { method: 'DELETE' }); } catch (e) {} updateAllViews(); showToast('تم إغلاق البلاغ ✓'); }
-async function adminDeleteItem(id) { const t = appItems.find(i => i.id === id); if (t && t.imageUrl) deleteRemoteImage(t.imageUrl); appItems = appItems.filter(i => i.id !== id); safeSetLocal('salkhad_v4_items', appItems); await pushPublicDataToCloud(); logStaffActivity('حذف إعلاناً'); updateAllViews(); showToast('تم الحذف', 'warning'); }
+async function adminDeleteItem(id) { const t = appItems.find(i => i.id === id); if (t) deleteAllItemImages(t); appItems = appItems.filter(i => i.id !== id); safeSetLocal('salkhad_v4_items', appItems); await pushPublicDataToCloud(); logStaffActivity('حذف إعلاناً'); updateAllViews(); showToast('تم الحذف', 'warning'); }
 
 async function saveCityPulseAndDailyAdmin() {
     appCityPulse = { pharmacy: document.getElementById('pulse-edit-pharmacy').value.trim() || appCityPulse.pharmacy, pharmacyLoc: document.getElementById('pulse-edit-pharmacy-loc').value.trim() || appCityPulse.pharmacyLoc, transport: document.getElementById('pulse-edit-trans').value.trim() || appCityPulse.transport, transportSub: document.getElementById('pulse-edit-trans-sub').value.trim() || appCityPulse.transportSub, water: document.getElementById('pulse-edit-water').value.trim() || appCityPulse.water, waterSub: document.getElementById('pulse-edit-water-sub').value.trim() || appCityPulse.waterSub, bread: document.getElementById('daily-edit-bread').value.trim() || appCityPulse.bread, tanker: document.getElementById('daily-edit-tanker').value.trim() || appCityPulse.tanker, gas: document.getElementById('daily-edit-gas').value.trim() || appCityPulse.gas, amp: document.getElementById('daily-edit-amp').value.trim() || appCityPulse.amp, updatedAtTs: Date.now(), updatedBy: authSession ? authSession.name : 'الإدارة' };
@@ -1184,7 +1263,7 @@ function initApp() {
     if (devicePushEnabled) setTimeout(() => initFcmBackgroundPush(), 1500);
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '7.2';
+    const CURRENT_APP_VER = '7.3';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});
@@ -1215,7 +1294,8 @@ document.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-act]');
     if (!btn) return;
     const act = btn.dataset.act, id = btn.dataset.id || '', key = btn.dataset.key || '';
-    if (act === 'zoom-img') { openImageLightbox(btn.dataset.url || ''); return; }
+    if (act === 'rm-sub-img') { removeSubImageAt(Number(btn.dataset.idx || 0)); return; }
+    if (act === 'zoom-img') { const list = (btn.dataset.imgs || '').split('|').filter(Boolean); openImageLightbox(btn.dataset.url || '', list, Number(btn.dataset.idx || 0)); return; }
     if (act === 'del-notif') { deleteNotificationItem(id); return; }
     if (act === 'upvote') { upvoteItemRating(id); return; }
     if (act === 'fav') { toggleFavorite(id); return; }

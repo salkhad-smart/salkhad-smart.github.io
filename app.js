@@ -365,6 +365,7 @@ const DEFAULT_NOTIFICATIONS = [
 ];
 
 let appItems = [], appPendingItems = [], appReports = [], appNotifications = [], appEmergencyContacts = [], appMessages = [];
+let appRegisteredUsers = [];
 let appCityPulse = { ...DEFAULT_PULSE };
 let appStaffUids = {};
 let appStaffMeta = { ownerEmail: '', directive: 'مرحباً بفريق الإشراف! تأكد من تحديث الصيدلية المناوبة والمياه يومياً.', directiveTime: 'محدّث', moderators: [], activityLog: [] };
@@ -491,16 +492,23 @@ async function pullPrivateStaffData() {
     if (!isStaff()) return;
     if (!(await ensureFreshToken())) return;
     try {
-        const [pRes, rRes, sRes, uRes] = await Promise.all([
+        const [pRes, rRes, sRes, uRes, regRes] = await Promise.all([
             fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending.json${authQuery()}`),
             fetch(`${FIREBASE_DB_URL}/salkhad_v4/reports.json${authQuery()}`),
             fetch(`${FIREBASE_DB_URL}/salkhad_v4/staff_meta.json${authQuery()}`),
-            isOwner() ? fetch(`${FIREBASE_DB_URL}/salkhad_v4/staff.json${authQuery()}`) : Promise.resolve({ ok: false })
+            isOwner() ? fetch(`${FIREBASE_DB_URL}/salkhad_v4/staff.json${authQuery()}`) : Promise.resolve({ ok: false }),
+            fetch(`${FIREBASE_DB_URL}/salkhad_v4/users.json${authQuery()}`)
         ]);
         if (pRes.ok) { const pObj = await pRes.json(); appPendingItems = pObj ? Object.entries(pObj).map(([k, v]) => ({ ...v, _fbKey: k })).sort((a, b) => (b.ts || 0) - (a.ts || 0)) : []; }
         if (rRes.ok) { const rObj = await rRes.json(); appReports = rObj ? Object.entries(rObj).map(([k, v]) => ({ ...v, _fbKey: k })).sort((a, b) => (b.ts || 0) - (a.ts || 0)) : []; }
         if (sRes.ok && (Date.now() - lastStaffMetaWriteTs > 5000)) { const sm = await sRes.json(); if (sm) appStaffMeta = { ...appStaffMeta, ...sm, moderators: Array.isArray(sm.moderators) ? sm.moderators : [], activityLog: Array.isArray(sm.activityLog) ? sm.activityLog : [] }; }
         if (uRes && uRes.ok) { const uObj = await uRes.json(); if (uObj && typeof uObj === 'object') appStaffUids = uObj; }
+        if (regRes && regRes.ok) {
+            const regObj = await regRes.json();
+            appRegisteredUsers = regObj && typeof regObj === 'object'
+                ? Object.entries(regObj).map(([k, v]) => ({ ...(v || {}), id: (v && v.id) || k })).filter(x => x && x.name && x.name !== 'زائر جديد').sort((a, b) => (b.joinedAt || 0) - (a.joinedAt || 0))
+                : [];
+        }
     } catch (e) {}
 }
 
@@ -854,10 +862,136 @@ function toggleEditProfileForm() {
         f.classList.remove('hidden');
     } else f.classList.add('hidden');
 }
+async function syncUserProfileToCloud() {
+    if (!currentUser || !currentUser.id || !currentUser.name || currentUser.name === 'زائر جديد') return;
+    if (!currentUser.joinedAt) currentUser.joinedAt = Date.now();
+    currentUser.lastActive = Date.now();
+    safeSetLocal('salkhad_user_profile_v3', currentUser);
+    const uidKey = safeId(currentUser.id);
+    if (!uidKey) return;
+    const payload = {
+        id: uidKey,
+        name: String(currentUser.name).slice(0, 80),
+        identityProof: String(currentUser.identityProof || '').slice(0, 120),
+        contact: String(currentUser.contact || '').slice(0, 60),
+        bio: String(currentUser.bio || '').slice(0, 160),
+        joinedAt: currentUser.joinedAt,
+        lastActive: currentUser.lastActive
+    };
+    try {
+        await fetch(`${FIREBASE_DB_URL}/salkhad_v4/users/${encodeURIComponent(uidKey)}.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+    } catch (e) {}
+}
+
+function maybeOpenWelcomeRegisterModal() {
+    if (!currentUser || (currentUser.name && currentUser.name !== 'زائر جديد')) return;
+    if (safeGet('salkhad_welcome_dismissed', false)) return;
+    if (isStaff()) return;
+    const m = document.getElementById('welcome-register-modal');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+}
+
+function dismissWelcomeRegisterModal() {
+    safeSetLocal('salkhad_welcome_dismissed', true);
+    const m = document.getElementById('welcome-register-modal');
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+}
+
+async function handleWelcomeRegisterSubmit(e) {
+    e.preventDefault();
+    const name = document.getElementById('wel-name').value.trim();
+    const identityProof = document.getElementById('wel-identity').value.trim();
+    const contact = document.getElementById('wel-contact').value.trim();
+    if (!name || !identityProof) return;
+    currentUser = {
+        id: currentUser.id,
+        name,
+        identityProof,
+        bio: 'عضو مسجّل في صلخد الذكي',
+        contact,
+        joinedAt: currentUser.joinedAt || Date.now(),
+        lastActive: Date.now()
+    };
+    safeSetLocal('salkhad_user_profile_v3', currentUser);
+    safeSetLocal('salkhad_welcome_dismissed', true);
+    dismissWelcomeRegisterModal();
+    updateAllViews();
+    await syncUserProfileToCloud();
+    showToast(`أهلاً بك يا ${name} في صلخد الذكي 💚`);
+}
+
+function renderAdminUsersList() {
+    const numEl = document.getElementById('admin-users-num');
+    const totEl = document.getElementById('admin-users-total');
+    const listEl = document.getElementById('admin-users-list');
+    if (numEl) numEl.innerText = appRegisteredUsers.length;
+    if (totEl) totEl.innerText = appRegisteredUsers.length;
+    if (!listEl) return;
+    const q = (document.getElementById('admin-users-search')?.value || '').trim().toLowerCase();
+    const filtered = q ? appRegisteredUsers.filter(u =>
+        (u.name || '').toLowerCase().includes(q) ||
+        (u.identityProof || '').toLowerCase().includes(q) ||
+        (u.contact || '').toLowerCase().includes(q)
+    ) : appRegisteredUsers;
+    if (!filtered.length) {
+        listEl.innerHTML = `<p class="text-xs text-center text-slate-400 py-4">${appRegisteredUsers.length ? 'لا توجد نتائج مطابقة للبحث.' : 'لا توجد حسابات مسجّلة بعد.'}</p>`;
+        return;
+    }
+    listEl.innerHTML = filtered.map(u => {
+        const postsCount = appItems.filter(i => i.authorId === u.id || (u.name && i.author === u.name)).length;
+        const joinedStr = u.joinedAt ? new Date(u.joinedAt).toLocaleDateString('ar-SY', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+        return `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 text-xs space-y-1"><div class="flex justify-between items-center gap-2"><strong class="text-emerald-800 dark:text-emerald-300">${esc(u.name)}</strong><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold">${postsCount} منشور</span></div><div class="text-[11px] text-slate-600 dark:text-slate-300">📍 ${esc(u.identityProof || 'غير محدد')}${u.contact ? ` • 📞 ${esc(u.contact)}` : ''}</div><div class="text-[10px] text-slate-400">تاريخ الانضمام: ${esc(joinedStr)}</div></div>`;
+    }).join('');
+}
+
+function csvCell(val) {
+    const s = String(val ?? '').replace(/"/g, '""');
+    return `"${s}"`;
+}
+
+function exportUsersToExcel() {
+    if (!isStaff()) return;
+    if (!appRegisteredUsers.length) { showToast('لا توجد حسابات مسجّلة للتصدير بعد', 'warning'); return; }
+    const headers = ['الاسم والكنية', 'الحي / الصفة', 'رقم التواصل', 'النبذة', 'عدد المنشورات', 'تاريخ الانضمام', 'آخر نشاط'];
+    const rows = appRegisteredUsers.map(u => {
+        const postsCount = appItems.filter(i => i.authorId === u.id || (u.name && i.author === u.name)).length;
+        const joined = u.joinedAt ? new Date(u.joinedAt).toLocaleString('ar-SY') : '';
+        const active = u.lastActive ? new Date(u.lastActive).toLocaleString('ar-SY') : '';
+        const phoneSafe = u.contact ? `="${String(u.contact).replace(/"/g, '')}"` : '""';
+        return [
+            csvCell(u.name || ''),
+            csvCell(u.identityProof || ''),
+            phoneSafe,
+            csvCell(u.bio || ''),
+            csvCell(postsCount),
+            csvCell(joined),
+            csvCell(active)
+        ].join(',');
+    });
+    const csvContent = '﻿' + [headers.map(csvCell).join(','), ...rows].join('
+');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `salkhad_users_${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    logStaffActivity(`صدّر قائمة الحسابات (${appRegisteredUsers.length} حساب) إلى Excel`);
+    showToast(`تم تنزيل ملف Excel لـ ${appRegisteredUsers.length} حساب ✓`);
+}
+
 function saveUserProfile(e) {
     e.preventDefault();
-    currentUser = { id: currentUser.id, name: document.getElementById('prof-name-input').value.trim(), identityProof: document.getElementById('prof-identity-input').value.trim(), bio: document.getElementById('prof-bio-input').value.trim() || 'عضو موثق في صلخد الذكي', contact: document.getElementById('prof-contact-input').value.trim() };
-    safeSetLocal('salkhad_user_profile_v3', currentUser); document.getElementById('user-profile-form').classList.add('hidden'); updateAllViews(); showToast(`تم حفظ حسابك باسم "${currentUser.name}" ✓`);
+    currentUser = { id: currentUser.id, name: document.getElementById('prof-name-input').value.trim(), identityProof: document.getElementById('prof-identity-input').value.trim(), bio: document.getElementById('prof-bio-input').value.trim() || 'عضو موثق في صلخد الذكي', contact: document.getElementById('prof-contact-input').value.trim(), joinedAt: currentUser.joinedAt || Date.now(), lastActive: Date.now() };
+    safeSetLocal('salkhad_user_profile_v3', currentUser); safeSetLocal('salkhad_welcome_dismissed', true);
+    document.getElementById('user-profile-form').classList.add('hidden'); updateAllViews(); syncUserProfileToCloud(); showToast(`تم حفظ حسابك باسم "${currentUser.name}" ✓`);
 }
 function renderUserSubmissions() {
     const c = document.getElementById('user-submissions-list');
@@ -963,7 +1097,7 @@ async function handleUserSubmission(e) {
     if (subBtn) { subBtn.disabled = false; subBtn.innerText = origBtnText; }
     const imageUrl = finalImages[0] || '';
     const realName = document.getElementById('sub-author-realname').value.trim(), idProof = document.getElementById('sub-identity-proof').value.trim(), category = document.getElementById('sub-category').value, tag = document.getElementById('sub-tag').value, title = document.getElementById('sub-title').value.trim(), location = document.getElementById('sub-location').value.trim(), phone = document.getElementById('sub-phone').value.trim() || currentUser.contact || 'غير محدد', desc = document.getElementById('sub-desc').value.trim();
-    currentUser.name = realName; currentUser.identityProof = idProof; safeSetLocal('salkhad_user_profile_v3', currentUser);
+    currentUser.name = realName; currentUser.identityProof = idProof; if (phone && phone !== 'غير محدد' && !currentUser.contact) currentUser.contact = phone; safeSetLocal('salkhad_user_profile_v3', currentUser); safeSetLocal('salkhad_welcome_dismissed', true); syncUserProfileToCloud();
 
     if (editId && isStaff()) {
         const ex = appItems.find(i => i.id === editId);
@@ -1097,8 +1231,8 @@ function applyStaffPermissionsUI() {
     document.getElementById('admin-panel-title').innerText = isOwner() ? 'لوحة تحكم المالك' : `لوحة المشرف: ${authSession.name}`;
     document.getElementById('staff-directive-text').innerText = appStaffMeta.directive || ''; document.getElementById('staff-directive-time').innerText = appStaffMeta.directiveTime || 'محدّث';
     const perms = authSession.perms || {}; let firstTab = 'pending', found = false;
-    ['pending', 'reports', 'daily', 'transport', 'emergency', 'approved', 'broadcast'].forEach(t => {
-        const btn = document.getElementById('admin-tab-' + t), ok = isOwner() || Boolean(perms[t]);
+    ['pending', 'reports', 'daily', 'transport', 'emergency', 'approved', 'broadcast', 'users'].forEach(t => {
+        const btn = document.getElementById('admin-tab-' + t), ok = t === 'users' || isOwner() || Boolean(perms[t]);
         if (btn) btn.classList.toggle('hidden', !ok); if (ok && !found) { firstTab = t; found = true; }
     });
     document.getElementById('admin-tab-owner').classList.toggle('hidden', !isOwner());
@@ -1107,13 +1241,14 @@ function applyStaffPermissionsUI() {
 
 function switchAdminSubTab(tab) {
     if (tab === 'owner' && !isOwner()) return;
-    ['pending', 'reports', 'daily', 'transport', 'emergency', 'approved', 'broadcast', 'owner'].forEach(t => {
+    ['pending', 'reports', 'daily', 'transport', 'emergency', 'approved', 'broadcast', 'users', 'owner'].forEach(t => {
         const btn = document.getElementById('admin-tab-' + t), c = document.getElementById('admin-' + t + '-container');
         if (!btn || !c) return;
         if (t === 'owner') btn.className = (t === tab ? 'col-span-3 py-2.5 rounded-xl text-xs font-extrabold bg-amber-600 text-white' : 'col-span-3 py-2.5 rounded-xl text-xs font-extrabold bg-amber-500/20 text-amber-900 border border-amber-500/40') + (isOwner() ? '' : ' hidden');
         else { const hid = btn.classList.contains('hidden'); btn.className = (t === tab ? 'py-2 rounded-xl text-[11px] font-bold bg-deep-forest text-emerald-300' : 'py-2 rounded-xl text-[11px] font-bold bg-slate-100 dark:bg-slate-800') + (hid ? ' hidden' : ''); }
         c.classList.toggle('hidden', t !== tab);
     });
+    if (tab === 'users') renderAdminUsersList();
     if (tab === 'owner') renderOwnerManagementPanel();
 }
 
@@ -1164,6 +1299,7 @@ function renderAdminLists() {
     const pCont = document.getElementById('admin-pending-container'), rCont = document.getElementById('admin-reports-container'), aCont = document.getElementById('admin-approved-container');
     pCont.innerHTML = !appPendingItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد طلبات معلقة حالياً ✓</p>` : appPendingItems.map(item => `<div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30"><div class="flex justify-between text-[10px] mb-1"><span class="font-bold text-amber-800 dark:text-amber-300">${esc(item.tag)}</span><span>${esc(item.author)}</span></div>${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-36")}<h4 class="font-extrabold text-sm">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 my-1">${esc(item.desc)}</p><div class="text-[11px] bg-white/70 dark:bg-deep-forest rounded-xl p-2 mb-2.5"><strong>التوثيق السري (للمشرفين فقط):</strong> ${esc(item.identityProof || 'غير مرفق')}</div><div class="flex gap-2"><button data-act="approve-pending" data-key="${safeId(item._fbKey)}" class="flex-1 bg-emerald-600 text-white py-2 rounded-xl text-[11px] font-bold">موافقة ونشر</button><button data-act="approve-pending-tg" data-key="${safeId(item._fbKey)}" class="flex-1 bg-sky-600 text-white py-2 rounded-xl text-[11px] font-bold">موافقة + تليغرام ✈️</button><button data-act="reject-pending" data-key="${safeId(item._fbKey)}" class="px-3 bg-red-100 text-error py-2 rounded-xl text-[11px] font-bold">رفض</button></div></div>`).join('');
     rCont.innerHTML = !appReports.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد بلاغات حالياً ✓</p>` : appReports.map(r => `<div class="p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs space-y-1"><div class="flex justify-between font-bold text-error"><span>🚩 ${esc(r.reason)}</span><span class="text-[10px] text-slate-400">${esc(r.time)}</span></div><p class="font-bold">على إعلان: ${esc(r.itemTitle)}</p>${r.notes ? `<p>${esc(r.notes)}</p>` : ''}<div class="flex gap-2 pt-1.5"><button data-act="del-reported" data-id="${safeId(r.itemId)}" data-key="${safeId(r._fbKey)}" class="flex-1 bg-error text-white py-1.5 rounded-xl text-[11px] font-bold">حذف الإعلان</button><button data-act="dismiss-report" data-key="${safeId(r._fbKey)}" class="px-3 bg-slate-200 dark:bg-slate-800 py-1.5 rounded-xl text-[11px] font-bold">إغلاق البلاغ</button></div></div>`).join('');
+    renderAdminUsersList();
     aCont.innerHTML = !appItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد منشورات بعد.</p>` : appItems.map(item => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 flex justify-between items-center gap-2"><div><span class="text-[10px] text-emerald-600 font-bold">${esc(item.tag)}</span><h5 class="font-bold text-xs">${esc(item.title)}</h5></div><div class="flex gap-1"><button data-act="post-item-tg" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-sky-500/15 text-sky-600" title="نشر على قناة تليغرام"><span class="material-symbols-outlined text-[16px]">send</span></button><button data-act="edit-item" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-amber-500/15 text-amber-700"><span class="material-symbols-outlined text-[16px]">edit</span></button><button data-act="del-post-staff" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-red-500/15 text-error"><span class="material-symbols-outlined text-[16px]">delete</span></button></div></div>`).join('');
 }
 
@@ -1371,7 +1507,8 @@ function initApp() {
     if (devicePushEnabled) setTimeout(() => initFcmBackgroundPush(), 1500);
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '7.5';
+    setTimeout(() => { if (currentUser && currentUser.name && currentUser.name !== 'زائر جديد') syncUserProfileToCloud(); else maybeOpenWelcomeRegisterModal(); }, 3500);
+    const CURRENT_APP_VER = '7.6';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

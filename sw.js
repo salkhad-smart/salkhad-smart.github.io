@@ -1,6 +1,17 @@
-const CACHE_NAME = 'salkhad-smart-v7.8.1-secure';
+const CACHE_NAME = 'salkhad-smart-v7.9-secure';
 const FONT_CACHE = 'salkhad-fonts-v1';
-const ASSETS = ['./', './index.html', './styles.css?v=7.1', './app.js?v=7.8.1', './manifest.json', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png', './apple-touch-icon.png'];
+const FIREBASE_DB_URL = 'https://salkhad-smart-default-rtdb.firebaseio.com';
+const VAPID_PUBLIC_KEY = 'BMAARWfjgneNKBFExuCRPCh7EUylGllg3GwF1Z4mXUZ7GOOGzAfIvD4AMMkaL6UPJrNAEmuoHcLBenom7fp37E4';
+const ASSETS = ['./', './index.html', './styles.css?v=7.1', './app.js?v=7.9', './manifest.json', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png', './apple-touch-icon.png'];
+
+function urlBase64ToUint8ArraySW(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  const out = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) out[i] = rawData.charCodeAt(i);
+  return out;
+}
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -35,11 +46,34 @@ self.addEventListener('push', (e) => {
       badge: './icon-192.png',
       dir: 'rtl',
       lang: 'ar',
-      vibrate: data.isEmergency ? [250, 100, 250] : [180, 80, 180],
+      silent: false,
+      requireInteraction: Boolean(data.isEmergency),
+      timestamp: Date.now(),
+      vibrate: data.isEmergency ? [300, 100, 300, 100, 300] : [200, 80, 200],
       tag: 'salkhad-push-' + Date.now(),
       renotify: true
     })
   );
+});
+
+self.addEventListener('pushsubscriptionchange', (e) => {
+  e.waitUntil((async () => {
+    try {
+      const sub = await self.registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8ArraySW(VAPID_PUBLIC_KEY)
+      });
+      const subJson = sub ? sub.toJSON() : null;
+      if (subJson && subJson.endpoint && subJson.keys) {
+        const devKey = 'dev_' + subJson.endpoint.slice(-24).replace(/[^a-zA-Z0-9_-]/g, '');
+        await fetch(`${FIREBASE_DB_URL}/salkhad_v4/push_subs/${devKey}.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint: subJson.endpoint, keys: subJson.keys, updatedAt: Date.now() })
+        });
+      }
+    } catch (err) {}
+  })());
 });
 
 self.addEventListener('notificationclick', (e) => {

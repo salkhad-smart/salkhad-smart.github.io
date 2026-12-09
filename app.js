@@ -306,14 +306,14 @@ function urlBase64ToUint8Array(base64String) {
     return outputArray;
 }
 
-async function initFcmBackgroundPush() {
+async function initFcmBackgroundPush(forceResubscribe = false) {
     if (!('serviceWorker' in navigator) || !('PushManager' in window)) return null;
     if (!('Notification' in window) || Notification.permission !== 'granted') return null;
     try {
         const reg = await navigator.serviceWorker.ready;
         let sub = await reg.pushManager.getSubscription();
         let subJson = sub ? sub.toJSON() : null;
-        if (!sub || !subJson || !subJson.endpoint || !subJson.keys || !subJson.keys.p256dh || !subJson.keys.auth) {
+        if (forceResubscribe || !sub || !subJson || !subJson.endpoint || !subJson.keys || !subJson.keys.p256dh || !subJson.keys.auth) {
             if (sub) { try { await sub.unsubscribe(); } catch (uErr) {} }
             sub = await reg.pushManager.subscribe({
                 userVisibleOnly: true,
@@ -333,6 +333,19 @@ async function initFcmBackgroundPush() {
     } catch (e) {
         return null;
     }
+}
+
+async function refreshAndTestMyPush() {
+    if (!('Notification' in window)) { showToast('جهازك لا يدعم إشعارات النظام', 'warning'); return; }
+    if (Notification.permission !== 'granted') {
+        await toggleDevicePushNotifications();
+        return;
+    }
+    showToast('جاري تنشيط اشتراك جهازك بالإشعارات...');
+    const sub = await initFcmBackgroundPush(true);
+    playStrongAlertFeedback(false);
+    await showRealOSNotification('اختبار إشعار خاص بجهازك ✓', 'إشعارات صلخد الذكي تعمل بنجاح على جهازك (لم يُرسل لأي مستخدم آخر).', false);
+    showToast(sub ? 'تم تنشيط اشتراك جهازك وإرسال إشعار تجريبي خاص بك ✓' : 'تم إرسال إشعار محلي — تأكد من إلغاء تقييد البطارية للتطبيق', sub ? 'success' : 'warning');
 }
 
 async function sendBackgroundPushViaWorker(title, body, isEmergency = false) {
@@ -396,6 +409,8 @@ let appStaffMeta = { ownerEmail: '', directive: 'مرحباً بفريق الإ�
 let userFavorites = [], userVotedIds = [], myLocalSubmissions = [], myDeletedItemIds = safeGet('salkhad_my_deleted_ids', []), mySoldItemIds = safeGet('salkhad_my_sold_ids', []), readNotifIds = safeGet('salkhad_read_notif_ids', []), readMessageIds = safeGet('salkhad_read_msg_ids', []), seenMessageIds = safeGet('salkhad_seen_msg_ids', null);
 let currentUser = null, authSession = null, devicePushEnabled = false;
 let currentModalSection = 'directory', currentModalFilter = 'الكل', currentModalHood = 'الكل', lastSeenNotifId = '', uniqueVisitorsCount = 1;
+let pendingActionAfterRegister = null;
+let activeChatPartner = null;
 
 function safeGet(k, fb) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch (e) { return fb; } }
 function safeSetLocal(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -689,6 +704,8 @@ function updatePushToggleUI() {
     const supported = 'Notification' in window;
     const actuallyOn = devicePushEnabled && (!supported || Notification.permission === 'granted');
     if (card) card.classList.toggle('hidden', actuallyOn);
+    const activeCard = document.getElementById('push-active-status-card');
+    if (activeCard) activeCard.classList.toggle('hidden', !actuallyOn);
     if (homeBanner) {
         const dismissedTs = Number(safeGet('salkhad_home_push_dismissed_ts', 0));
         const dismissedRecently = dismissedTs && (Date.now() - dismissedTs) < 7 * 24 * 3600 * 1000;
@@ -734,7 +751,25 @@ function toggleFavorite(itemId) {
     updateAllViews();
     if (!document.getElementById('section-modal').classList.contains('hidden')) renderSectionItems();
 }
+function isRegisteredUser() {
+    return Boolean(currentUser && currentUser.name && currentUser.name !== 'زائر جديد' && currentUser.name !== 'زائر من صلخد' && currentUser.name !== 'مواطن');
+}
+
+function requireRegisteredUser(reasonText, onDone) {
+    if (isRegisteredUser() || isStaff()) {
+        if (typeof onDone === 'function') onDone();
+        return true;
+    }
+    pendingActionAfterRegister = typeof onDone === 'function' ? onDone : null;
+    const rEl = document.getElementById('wel-reason-text');
+    if (rEl) rEl.innerText = reasonText || 'سجّل اسمك خلال 10 ثواني لإتمام هذه الخطوة';
+    const m = document.getElementById('welcome-register-modal');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+    return false;
+}
+
 function upvoteItemRating(itemId) {
+    if (!requireRegisteredUser('سجّل اسمك خلال 10 ثواني لتقييم هذه الخدمة ⭐', () => upvoteItemRating(itemId))) return;
     if (userVotedIds.includes(itemId)) { showToast('لقد قيّمت هذه الخدمة مسبقاً ⭐'); return; }
     const item = appItems.find(i => i.id === itemId); if (!item) return;
     item.votes = (item.votes || 1) + 1; item.rating = Math.min(5.0, Number(((item.rating || 4.8) + 0.05).toFixed(1)));
@@ -918,7 +953,7 @@ function buildItemCardHTML(item) {
     const contactActionsHtml = sold
         ? `<span class="text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2.5 py-1.5 rounded-xl flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">sell</span><span>تم البيع — التواصل مغلق</span></span>`
         : `${hasPhone && isMobilePhone ? `<button data-act="wa" data-id="${sid}" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">chat</span><span>واتساب</span></button>` : ''}${hasPhone ? `<button data-act="call" data-id="${sid}" class="bg-deep-forest text-emerald-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">call</span><span>${esc(item.phone)}</span></button>` : ''}<button data-act="dm-item" data-id="${sid}" class="bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">mail</span><span>رسالة</span></button>`;
-    return `<div class="emerald-card p-4 rounded-2xl ${sold ? 'opacity-80 border-rose-500/30' : ''}"><div class="flex justify-between items-start gap-2 mb-1.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full">${esc(item.tag)}</span>${soldBadgeHtml}${priceBadgeHtml}<button data-act="upvote" data-id="${sid}" class="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">⭐ ${esc(item.rating || 4.9)} (${esc(item.votes || 5)})</button></div><div class="flex items-center gap-0.5"><button data-act="fav" data-id="${sid}" class="p-1 rounded-lg ${isFav ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'}"><span class="material-symbols-outlined text-[18px] ${isFav ? 'icon-filled' : ''}">favorite</span></button><button data-act="share" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-emerald-500"><span class="material-symbols-outlined text-[18px]">share</span></button><button data-act="report" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-error" title="إبلاغ"><span class="material-symbols-outlined text-[17px]">flag</span></button></div></div>${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-44")}<h4 class="font-extrabold text-sm mb-1 ${sold ? 'line-through text-slate-500' : ''}">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2.5">${esc(item.desc)}</p><div class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-emerald-500">location_on</span><span>${esc(item.location)} • <strong>${esc(item.author || 'مواطن')}</strong></span></div><div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-500/15">${contactActionsHtml}${soldActionHtml}${deleteBtnHtml}</div></div>`;
+    return `<div class="emerald-card p-4 rounded-2xl ${sold ? 'opacity-80 border-rose-500/30' : ''}"><div class="flex justify-between items-start gap-2 mb-1.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full">${esc(item.tag)}</span>${soldBadgeHtml}${priceBadgeHtml}<button data-act="upvote" data-id="${sid}" class="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">⭐ ${esc(item.rating || 4.9)} (${esc(item.votes || 5)})</button></div><div class="flex items-center gap-0.5"><button data-act="fav" data-id="${sid}" class="p-1 rounded-lg ${isFav ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'}"><span class="material-symbols-outlined text-[18px] ${isFav ? 'icon-filled' : ''}">favorite</span></button><button data-act="share" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-emerald-500"><span class="material-symbols-outlined text-[18px]">share</span></button><button data-act="report" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-error" title="إبلاغ"><span class="material-symbols-outlined text-[17px]">flag</span></button></div></div>${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-44")}<h4 class="font-extrabold text-sm mb-1 ${sold ? 'line-through text-slate-500' : ''}">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2.5">${esc(item.desc)}</p><div class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-emerald-500">location_on</span><span>${esc(item.location)}${item.author && item.author !== 'مواطن' && item.author !== 'زائر جديد' ? ' • <strong>' + esc(item.author) + '</strong>' : ''}</span></div><div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-500/15">${contactActionsHtml}${soldActionHtml}${deleteBtnHtml}</div></div>`;
 }
 
 function renderHoodFilterPills() {
@@ -983,8 +1018,9 @@ function closeLegalModal() { document.getElementById('legal-modal').classList.ad
 
 function renderUserProfileCard() {
     if (!currentUser) return;
-    document.getElementById('profile-display-name').innerText = currentUser.name;
-    document.getElementById('profile-display-bio').innerText = currentUser.bio;
+    const reg = isRegisteredUser();
+    document.getElementById('profile-display-name').innerText = reg ? currentUser.name : 'أهلاً بك في صلخد الذكي';
+    document.getElementById('profile-display-bio').innerText = reg ? currentUser.bio : 'اضغط «إعداد حسابي» لتسجيل اسمك خلال 10 ثواني';
     document.getElementById('profile-display-contact').innerText = currentUser.contact ? `وسيلة الاتصال: ${currentUser.contact}` : 'التواصل مفعل عبر رسائل الحساب الداخلية';
     document.getElementById('stat-my-submissions').innerText = appItems.filter(i => i.authorId === currentUser.id || i.author === currentUser.name).length + myLocalSubmissions.length;
 }
@@ -1032,6 +1068,7 @@ function maybeOpenWelcomeRegisterModal() {
 }
 
 function dismissWelcomeRegisterModal() {
+    pendingActionAfterRegister = null;
     safeSetLocal('salkhad_welcome_dismissed', true);
     const m = document.getElementById('welcome-register-modal');
     if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
@@ -1058,6 +1095,11 @@ async function handleWelcomeRegisterSubmit(e) {
     updateAllViews();
     await syncUserProfileToCloud();
     showToast(`أهلاً بك يا ${name} في صلخد الذكي 💚`);
+    if (typeof pendingActionAfterRegister === 'function') {
+        const nextFn = pendingActionAfterRegister;
+        pendingActionAfterRegister = null;
+        setTimeout(() => nextFn(), 120);
+    }
 }
 
 function renderAdminUsersList() {
@@ -1267,15 +1309,91 @@ function markMyMessagesRead(silent = false) {
     if (!silent) showToast('تم تحديد جميع الرسائل كمقروءة ✓');
 }
 
+function getPartnerKeyForMessage(m) {
+    if (!m || !currentUser) return '';
+    const mine = m.fromUserId === currentUser.id;
+    const pId = mine ? (m.toUserId || '') : (m.fromUserId || '');
+    const pName = (mine ? (m.toName || '') : (m.fromName || '')).trim();
+    if (pId === 'support-team' || pName.includes('إدارة') || pName.includes('دعم صلخد')) return 'admin-support';
+    return pId ? ('uid:' + pId) : ('name:' + pName.toLowerCase());
+}
+
+function buildChatThreads() {
+    if (!currentUser) return [];
+    const myMsgs = appMessages.filter(m =>
+        m && (
+            m.toUserId === currentUser.id ||
+            (isRegisteredUser() && m.toName === currentUser.name) ||
+            m.fromUserId === currentUser.id ||
+            (isStaff() && (m.toName || '').includes('إدارة'))
+        )
+    );
+    const map = new Map();
+    myMsgs.forEach(m => {
+        const key = getPartnerKeyForMessage(m);
+        if (!key) return;
+        const mine = m.fromUserId === currentUser.id;
+        const pId = mine ? (m.toUserId || '') : (m.fromUserId || '');
+        const pName = (mine ? (m.toName || '') : (m.fromName || '')).trim() || 'مستخدم';
+        const displayName = key === 'admin-support' ? 'إدارة صلخد الذكي' : pName;
+        if (!map.has(key)) {
+            map.set(key, { key, partnerId: key === 'admin-support' ? '' : pId, partnerName: displayName, messages: [], unread: 0, lastTs: 0 });
+        }
+        const th = map.get(key);
+        th.messages.push(m);
+        if (!mine && !readMessageIds.includes(m.id)) th.unread++;
+        if ((m.ts || 0) > th.lastTs) th.lastTs = m.ts || 0;
+    });
+    return Array.from(map.values()).sort((a, b) => b.lastTs - a.lastTs);
+}
+
+function renderActiveChatBubbles() {
+    const modal = document.getElementById('chat-thread-modal');
+    const cont = document.getElementById('chat-bubbles-container');
+    if (!modal || modal.classList.contains('hidden') || !cont || !activeChatPartner) return;
+    const pKey = activeChatPartner.key;
+    const msgs = appMessages
+        .filter(m => {
+            if (!m) return false;
+            const belongsToMe = m.toUserId === currentUser.id || (isRegisteredUser() && m.toName === currentUser.name) || m.fromUserId === currentUser.id || (isStaff() && (m.toName || '').includes('إدارة'));
+            return belongsToMe && getPartnerKeyForMessage(m) === pKey;
+        })
+        .sort((a, b) => (a.ts || 0) - (b.ts || 0));
+
+    let markedAny = false;
+    msgs.forEach(m => {
+        if (m.fromUserId !== currentUser.id && m.id && !readMessageIds.includes(m.id)) {
+            readMessageIds.push(m.id);
+            markedAny = true;
+        }
+    });
+    if (markedAny) {
+        readMessageIds = readMessageIds.slice(-200);
+        safeSetLocal('salkhad_read_msg_ids', readMessageIds);
+    }
+
+    cont.innerHTML = !msgs.length
+        ? `<div class="text-center py-10 text-xs text-slate-400"><span class="material-symbols-outlined text-4xl text-emerald-500/35 block mb-2">chat_bubble</span>ابدأ المحادثة مع ${esc(activeChatPartner.partnerName)} الآن 👇</div>`
+        : msgs.map(m => {
+            const mine = m.fromUserId === currentUser.id;
+            const relTime = m.ts ? formatArabicRelativeTime(m.ts, m.time || 'الآن') : (m.time || 'الآن');
+            const ctxHtml = (m.subject && m.subject !== 'رسالة مباشرة' && !m.subject.startsWith('محادثة'))
+                ? `<span class="block text-[10px] font-bold mb-1 ${mine ? 'text-emerald-100/90' : 'text-emerald-700 dark:text-emerald-300'}">${esc(m.subject)}</span>`
+                : '';
+            return `<div class="flex ${mine ? 'justify-start' : 'justify-end'}"><div class="max-w-[82%] px-3.5 py-2.5 shadow-sm ${mine ? 'bg-emerald-600 text-white rounded-2xl rounded-tr-sm' : 'bg-white dark:bg-deep-forest text-slate-800 dark:text-slate-100 border border-emerald-500/15 rounded-2xl rounded-tl-sm'}">${ctxHtml}<p class="text-xs leading-relaxed whitespace-pre-line break-words">${esc(m.body)}</p><span class="block text-[9px] mt-1 text-left ${mine ? 'text-emerald-100/80' : 'text-slate-400'}">${esc(relTime)} ${mine ? '✓' : ''}</span></div></div>`;
+        }).join('');
+    cont.scrollTop = cont.scrollHeight;
+}
+
 function renderUserMessages() {
     const c = document.getElementById('user-messages-list');
     if (!c || !currentUser) return;
-    const myMsgs = appMessages.filter(m => m.toUserId === currentUser.id || (currentUser.name !== 'زائر جديد' && m.toName === currentUser.name) || m.fromUserId === currentUser.id || (isStaff() && (m.toName || '').includes('إدارة')));
+    const threads = buildChatThreads();
     const unreadIncoming = getMyIncomingMessages().filter(m => !readMessageIds.includes(m.id));
     const unreadCount = unreadIncoming.length;
 
     const cntEl = document.getElementById('my-messages-count');
-    if (cntEl) cntEl.innerText = myMsgs.length;
+    if (cntEl) cntEl.innerText = threads.length;
     const unreadBadge = document.getElementById('my-unread-msgs-badge');
     if (unreadBadge) {
         unreadBadge.innerText = `${unreadCount} جديدة`;
@@ -1291,23 +1409,75 @@ function renderUserMessages() {
         cardEl.classList.toggle('border-emerald-500/30', unreadCount === 0);
     }
 
-    c.innerHTML = !myMsgs.length
-        ? `<div class="text-center py-5 text-xs text-slate-400"><span class="material-symbols-outlined text-3xl text-emerald-500/40 block mb-1">mark_email_read</span>لا توجد رسائل في صندوقك حالياً.</div>`
-        : myMsgs.map(m => {
-            const mine = m.fromUserId === currentUser.id;
-            const isUnread = !mine && !readMessageIds.includes(m.id);
-            const relTime = m.ts ? formatArabicRelativeTime(m.ts, m.time || 'الآن') : (m.time || 'الآن');
-            return `<div class="p-3.5 rounded-2xl ${mine ? 'bg-slate-500/10 border border-slate-500/15' : (isUnread ? 'bg-emerald-500/15 border-2 border-emerald-500/60 shadow-sm' : 'bg-emerald-500/10 border border-emerald-500/20')}"><div class="flex justify-between items-center gap-2 text-[11px] font-extrabold mb-1"><span class="flex items-center gap-1.5">${mine ? '📤 إلى: ' + esc(m.toName) : '📥 من: ' + esc(m.fromName)}${isUnread ? '<span class="text-[9px] bg-error text-white px-1.5 py-0.5 rounded-full">جديدة</span>' : ''}</span><span class="text-[10px] text-slate-400 shrink-0">${esc(relTime)}</span></div><p class="text-xs font-extrabold text-emerald-800 dark:text-emerald-300 mb-0.5">${esc(m.subject)}</p><p class="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">${esc(m.body)}</p>${!mine ? `<div class="mt-2 flex justify-end"><button data-act="reply-msg" data-id="${safeId(m.id)}" class="text-[11px] bg-deep-forest text-emerald-300 px-3 py-1.5 rounded-xl font-bold flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">reply</span><span>رد سريع</span></button></div>` : ''}</div>`;
+    c.innerHTML = !threads.length
+        ? `<div class="text-center py-5 text-xs text-slate-400"><span class="material-symbols-outlined text-3xl text-emerald-500/40 block mb-1">forum</span>لا توجد محادثات بعد — اضغط «راسل الإدارة» أو زر «رسالة» على أي إعلان.</div>`
+        : threads.map(th => {
+            const last = th.messages[0];
+            const relTime = last?.ts ? formatArabicRelativeTime(last.ts, last?.time || 'الآن') : (last?.time || 'الآن');
+            const initial = th.key === 'admin-support' ? '🛡️' : esc(th.partnerName.slice(0, 1));
+            const preview = (last?.fromUserId === currentUser.id ? 'أنت: ' : '') + (last?.body || '');
+            return `<button type="button" data-act="open-chat" data-key="${esc(th.key)}" data-id="${safeId(th.partnerId)}" data-name="${esc(th.partnerName)}" class="w-full text-right p-3 rounded-2xl flex items-center gap-3 transition ${th.unread > 0 ? 'bg-emerald-500/15 border-2 border-emerald-500/50' : 'bg-slate-500/5 hover:bg-emerald-500/10 border border-emerald-500/15'}"><div class="w-11 h-11 rounded-full bg-deep-forest text-emerald-300 flex items-center justify-center font-extrabold text-sm shrink-0">${initial}</div><div class="flex-1 min-w-0"><div class="flex justify-between items-center gap-2"><strong class="text-xs truncate">${esc(th.partnerName)}</strong><span class="text-[10px] text-slate-400 shrink-0">${esc(relTime)}</span></div><div class="flex justify-between items-center gap-2 mt-0.5"><p class="text-[11px] text-slate-500 dark:text-slate-300 truncate">${esc(preview)}</p>${th.unread > 0 ? `<span class="bg-emerald-600 text-white text-[10px] font-extrabold min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center shrink-0">${th.unread}</span>` : ''}</div></div></button>`;
         }).join('');
+    renderActiveChatBubbles();
 }
-function openDirectMessageModal(toId = '', toName = '', subj = '') { document.getElementById('dm-to-userid').value = toId; document.getElementById('dm-to-name').value = toName; document.getElementById('dm-subject').value = subj ? 'بخصوص: ' + subj : ''; document.getElementById('dm-body').value = ''; document.getElementById('direct-message-modal').classList.remove('hidden'); document.getElementById('direct-message-modal').classList.add('flex'); }
-function closeDirectMessageModal() { document.getElementById('direct-message-modal').classList.add('hidden'); document.getElementById('direct-message-modal').classList.remove('flex'); }
+
+function openDirectMessageModal(toId = '', toName = '', subj = '') {
+    if (!requireRegisteredUser('سجّل اسمك خلال 10 ثواني لبدء المحادثة 💬', () => openDirectMessageModal(toId, toName, subj))) return;
+    const cleanName = (toName || 'إدارة صلخد الذكي').trim();
+    const isAdminTarget = !toId && (cleanName.includes('إدارة') || cleanName.includes('دعم'));
+    const key = isAdminTarget ? 'admin-support' : (toId ? ('uid:' + toId) : ('name:' + cleanName.toLowerCase()));
+    activeChatPartner = { key, partnerId: isAdminTarget ? '' : toId, partnerName: isAdminTarget ? 'إدارة صلخد الذكي' : cleanName };
+    document.getElementById('dm-to-userid').value = activeChatPartner.partnerId;
+    document.getElementById('dm-to-name').value = activeChatPartner.partnerName;
+    document.getElementById('dm-subject').value = subj ? ('بخصوص: ' + subj) : 'محادثة مباشرة';
+    document.getElementById('dm-body').value = '';
+    const av = document.getElementById('chat-partner-avatar');
+    if (av) av.innerText = isAdminTarget ? '🛡️' : activeChatPartner.partnerName.slice(0, 1);
+    const nm = document.getElementById('chat-partner-name');
+    if (nm) nm.innerText = activeChatPartner.partnerName;
+    const sb = document.getElementById('chat-partner-sub');
+    if (sb) sb.innerText = subj ? ('بخصوص: ' + subj) : 'محادثة مباشرة داخل صلخد الذكي';
+    const modal = document.getElementById('chat-thread-modal');
+    if (modal) { modal.classList.remove('hidden'); modal.classList.add('flex'); }
+    renderActiveChatBubbles();
+    renderUserMessages();
+    setTimeout(() => { const inp = document.getElementById('dm-body'); if (inp) inp.focus(); }, 100);
+}
+
+function closeDirectMessageModal() {
+    activeChatPartner = null;
+    const modal = document.getElementById('chat-thread-modal');
+    if (modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); }
+}
+
 async function handleSendDirectMessage(e) {
     e.preventDefault();
-    const msg = { id: 'msg-' + Date.now(), ts: Date.now(), fromUserId: currentUser.id, fromName: currentUser.name, toUserId: document.getElementById('dm-to-userid').value, toName: document.getElementById('dm-to-name').value.trim(), subject: document.getElementById('dm-subject').value.trim(), body: document.getElementById('dm-body').value.trim(), time: 'الآن' };
-    appMessages.unshift(msg); safeSetLocal('salkhad_v4_msgs', appMessages);
-    try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/messages.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(msg) }); } catch (err) {}
-    closeDirectMessageModal(); updateAllViews(); showToast('تم إرسال رسالتك ✓');
+    const body = document.getElementById('dm-body').value.trim();
+    if (!body) return;
+    const msg = {
+        id: 'msg-' + Date.now(),
+        ts: Date.now(),
+        fromUserId: currentUser.id,
+        fromName: currentUser.name,
+        toUserId: document.getElementById('dm-to-userid').value,
+        toName: document.getElementById('dm-to-name').value.trim() || 'إدارة صلخد الذكي',
+        subject: document.getElementById('dm-subject').value.trim() || 'محادثة مباشرة',
+        body,
+        time: 'الآن'
+    };
+    appMessages.unshift(msg);
+    safeSetLocal('salkhad_v4_msgs', appMessages);
+    document.getElementById('dm-body').value = '';
+    document.getElementById('dm-subject').value = 'محادثة مباشرة';
+    renderActiveChatBubbles();
+    renderUserMessages();
+    try {
+        await fetch(`${FIREBASE_DB_URL}/salkhad_v4/messages.json`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(msg)
+        });
+    } catch (err) {}
 }
 
 function togglePriceFieldVisibility() {
@@ -1318,6 +1488,7 @@ function togglePriceFieldVisibility() {
     wrap.classList.toggle('hidden', !show);
 }
 function openSubmitModal(defaultCat = 'directory') {
+    if (!requireRegisteredUser('سجّل اسمك خلال 10 ثواني لإضافة خدمة أو إعلان ✍️', () => openSubmitModal(defaultCat))) return;
     document.getElementById('sub-edit-item-id').value = ''; document.getElementById('sub-category').value = defaultCat;
     const pEl = document.getElementById('sub-price'); if (pEl) pEl.value = '';
     togglePriceFieldVisibility();
@@ -1901,7 +2072,7 @@ function initApp() {
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
     setTimeout(() => { if (currentUser && currentUser.name && currentUser.name !== 'زائر جديد') syncUserProfileToCloud(); else maybeOpenWelcomeRegisterModal(); }, 3500);
-    const CURRENT_APP_VER = '7.8.1';
+    const CURRENT_APP_VER = '7.9';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});
@@ -1911,6 +2082,11 @@ function initApp() {
         if (document.visibilityState === 'visible') {
             pullPublicFromCloud(true);
             if (swRegRef) swRegRef.update().catch(() => {});
+            const lastPushSync = Number(safeGet('salkhad_push_sync_ts', 0));
+            if (devicePushEnabled && (Date.now() - lastPushSync > 12 * 3600 * 1000)) {
+                safeSetLocal('salkhad_push_sync_ts', Date.now());
+                initFcmBackgroundPush(false);
+            }
         }
     });
     if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
@@ -1961,6 +2137,7 @@ document.addEventListener('click', (e) => {
         if (c) copyPhoneNumber(c.phone, c.title);
         return;
     }
+    if (act === 'open-chat') { openDirectMessageModal(btn.dataset.id || '', btn.dataset.name || 'إدارة صلخد الذكي', ''); return; }
     if (act === 'reply-msg') {
         const m = appMessages.find(x => safeId(x.id) === id);
         if (m) {

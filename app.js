@@ -217,6 +217,41 @@ function deleteAllItemImages(item) {
     getItemImages(item).forEach(u => deleteRemoteImage(u));
 }
 
+async function postToTelegramChannel(payload) {
+    if (!isStaff() || !(await ensureFreshToken())) return false;
+    try {
+        const res = await fetch(`${PUSH_WORKER_URL}/telegram-post`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ idToken: authSession.idToken, uid: authSession.uid, ...payload })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) return true;
+        showToast('تعذر النشر على تليغرام (تحقق من TG_BOT_TOKEN)', 'warning');
+        return false;
+    } catch (e) {
+        return false;
+    }
+}
+
+async function adminPostItemToTelegram(itemId) {
+    const item = appItems.find(i => i.id === itemId);
+    if (!item || !isStaff()) return;
+    showToast('جاري النشر على قناة تليغرام...');
+    const ok = await postToTelegramChannel({
+        mode: 'item',
+        tag: item.tag,
+        title: item.title,
+        body: item.desc,
+        location: item.location,
+        images: getItemImages(item)
+    });
+    if (ok) {
+        logStaffActivity(`نشر على تليغرام: ${item.title}`);
+        showToast('تم النشر على قناة تليغرام @salkhad_smart ✓');
+    }
+}
+
 function urlBase64ToUint8Array(base64String) {
     const padding = '='.repeat((4 - base64String.length % 4) % 4);
     const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -1081,12 +1116,12 @@ function renderOwnerManagementPanel() {
 
 function renderAdminLists() {
     const pCont = document.getElementById('admin-pending-container'), rCont = document.getElementById('admin-reports-container'), aCont = document.getElementById('admin-approved-container');
-    pCont.innerHTML = !appPendingItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد طلبات معلقة حالياً ✓</p>` : appPendingItems.map(item => `<div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30"><div class="flex justify-between text-[10px] mb-1"><span class="font-bold text-amber-800 dark:text-amber-300">${esc(item.tag)}</span><span>${esc(item.author)}</span></div>${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-36")}<h4 class="font-extrabold text-sm">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 my-1">${esc(item.desc)}</p><div class="text-[11px] bg-white/70 dark:bg-deep-forest rounded-xl p-2 mb-2.5"><strong>التوثيق السري (للمشرفين فقط):</strong> ${esc(item.identityProof || 'غير مرفق')}</div><div class="flex gap-2"><button data-act="approve-pending" data-key="${safeId(item._fbKey)}" class="flex-1 bg-emerald-600 text-white py-2 rounded-xl text-xs font-bold">موافقة ونشر + رسالة دعم</button><button data-act="reject-pending" data-key="${safeId(item._fbKey)}" class="px-3 bg-red-100 text-error py-2 rounded-xl text-xs font-bold">رفض</button></div></div>`).join('');
+    pCont.innerHTML = !appPendingItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد طلبات معلقة حالياً ✓</p>` : appPendingItems.map(item => `<div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30"><div class="flex justify-between text-[10px] mb-1"><span class="font-bold text-amber-800 dark:text-amber-300">${esc(item.tag)}</span><span>${esc(item.author)}</span></div>${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-36")}<h4 class="font-extrabold text-sm">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 my-1">${esc(item.desc)}</p><div class="text-[11px] bg-white/70 dark:bg-deep-forest rounded-xl p-2 mb-2.5"><strong>التوثيق السري (للمشرفين فقط):</strong> ${esc(item.identityProof || 'غير مرفق')}</div><div class="flex gap-2"><button data-act="approve-pending" data-key="${safeId(item._fbKey)}" class="flex-1 bg-emerald-600 text-white py-2 rounded-xl text-[11px] font-bold">موافقة ونشر</button><button data-act="approve-pending-tg" data-key="${safeId(item._fbKey)}" class="flex-1 bg-sky-600 text-white py-2 rounded-xl text-[11px] font-bold">موافقة + تليغرام ✈️</button><button data-act="reject-pending" data-key="${safeId(item._fbKey)}" class="px-3 bg-red-100 text-error py-2 rounded-xl text-[11px] font-bold">رفض</button></div></div>`).join('');
     rCont.innerHTML = !appReports.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد بلاغات حالياً ✓</p>` : appReports.map(r => `<div class="p-3 rounded-2xl bg-red-500/10 border border-red-500/30 text-xs space-y-1"><div class="flex justify-between font-bold text-error"><span>🚩 ${esc(r.reason)}</span><span class="text-[10px] text-slate-400">${esc(r.time)}</span></div><p class="font-bold">على إعلان: ${esc(r.itemTitle)}</p>${r.notes ? `<p>${esc(r.notes)}</p>` : ''}<div class="flex gap-2 pt-1.5"><button data-act="del-reported" data-id="${safeId(r.itemId)}" data-key="${safeId(r._fbKey)}" class="flex-1 bg-error text-white py-1.5 rounded-xl text-[11px] font-bold">حذف الإعلان</button><button data-act="dismiss-report" data-key="${safeId(r._fbKey)}" class="px-3 bg-slate-200 dark:bg-slate-800 py-1.5 rounded-xl text-[11px] font-bold">إغلاق البلاغ</button></div></div>`).join('');
-    aCont.innerHTML = !appItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد منشورات بعد.</p>` : appItems.map(item => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 flex justify-between items-center gap-2"><div><span class="text-[10px] text-emerald-600 font-bold">${esc(item.tag)}</span><h5 class="font-bold text-xs">${esc(item.title)}</h5></div><div class="flex gap-1"><button data-act="edit-item" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-amber-500/15 text-amber-700"><span class="material-symbols-outlined text-[16px]">edit</span></button><button data-act="del-post-staff" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-red-500/15 text-error"><span class="material-symbols-outlined text-[16px]">delete</span></button></div></div>`).join('');
+    aCont.innerHTML = !appItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد منشورات بعد.</p>` : appItems.map(item => `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 flex justify-between items-center gap-2"><div><span class="text-[10px] text-emerald-600 font-bold">${esc(item.tag)}</span><h5 class="font-bold text-xs">${esc(item.title)}</h5></div><div class="flex gap-1"><button data-act="post-item-tg" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-sky-500/15 text-sky-600" title="نشر على قناة تليغرام"><span class="material-symbols-outlined text-[16px]">send</span></button><button data-act="edit-item" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-amber-500/15 text-amber-700"><span class="material-symbols-outlined text-[16px]">edit</span></button><button data-act="del-post-staff" data-id="${safeId(item.id)}" class="p-1.5 rounded-xl bg-red-500/15 text-error"><span class="material-symbols-outlined text-[16px]">delete</span></button></div></div>`).join('');
 }
 
-async function adminApprovePending(fbKey) {
+async function adminApprovePending(fbKey, alsoTelegram = false) {
     const t = appPendingItems.find(i => i._fbKey === fbKey); if (!t) return;
     lastPublicWriteTs = Date.now();
     const newItem = { id: t.id || ('item-' + Date.now()), category: t.category || 'directory', tag: t.tag || 'خدمات عامة', title: t.title, location: t.location || 'صلخد', phone: t.phone || 'غير محدد', desc: t.desc || '', imageUrl: getItemImages(t)[0] || '', images: getItemImages(t), status: 'approved', author: t.author || 'مواطن', authorId: t.authorId || '', rating: 5.0, votes: 1, createdAt: 'تمت الموافقة الآن' };
@@ -1106,6 +1141,10 @@ async function adminApprovePending(fbKey) {
     logStaffActivity(`وافق على نشر: ${t.title}`);
     updateAllViews();
     triggerDevicePushNotification(`إضافة جديدة: ${t.tag}`, `تم نشر "${t.title}" في صلخد الذكي.`);
+    if (alsoTelegram) {
+        const tgOk = await postToTelegramChannel({ mode: 'item', tag: newItem.tag, title: newItem.title, body: newItem.desc, location: newItem.location, images: getItemImages(newItem) });
+        if (tgOk) showToast('تم النشر بالتطبيق وعلى قناة تليغرام ✈️');
+    }
 }
 async function adminRejectPending(fbKey) { const t = appPendingItems.find(i => i._fbKey === fbKey); if (t) deleteAllItemImages(t); appPendingItems = appPendingItems.filter(i => i._fbKey !== fbKey); try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending/${fbKey}.json${authQuery()}`, { method: 'DELETE' }); } catch (e) {} logStaffActivity('رفض طلباً معلقاً'); updateAllViews(); showToast('تم رفض الطلب', 'warning'); }
 async function dismissReport(fbKey) { appReports = appReports.filter(r => r._fbKey !== fbKey); try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/reports/${fbKey}.json${authQuery()}`, { method: 'DELETE' }); } catch (e) {} updateAllViews(); showToast('تم إغلاق البلاغ ✓'); }
@@ -1115,6 +1154,10 @@ async function saveCityPulseAndDailyAdmin() {
     appCityPulse = { pharmacy: document.getElementById('pulse-edit-pharmacy').value.trim() || appCityPulse.pharmacy, pharmacyLoc: document.getElementById('pulse-edit-pharmacy-loc').value.trim() || appCityPulse.pharmacyLoc, transport: document.getElementById('pulse-edit-trans').value.trim() || appCityPulse.transport, transportSub: document.getElementById('pulse-edit-trans-sub').value.trim() || appCityPulse.transportSub, water: document.getElementById('pulse-edit-water').value.trim() || appCityPulse.water, waterSub: document.getElementById('pulse-edit-water-sub').value.trim() || appCityPulse.waterSub, bread: document.getElementById('daily-edit-bread').value.trim() || appCityPulse.bread, tanker: document.getElementById('daily-edit-tanker').value.trim() || appCityPulse.tanker, gas: document.getElementById('daily-edit-gas').value.trim() || appCityPulse.gas, amp: document.getElementById('daily-edit-amp').value.trim() || appCityPulse.amp, updatedAtTs: Date.now(), updatedBy: authSession ? authSession.name : 'الإدارة' };
     safeSetLocal('salkhad_v4_pulse', appCityPulse); await pushPublicDataToCloud(); logStaffActivity('حدّث نبض صلخد والأسعار'); updateAllViews();
     triggerDevicePushNotification('تحديث الخدمات اليومية بصلخد', `المناوبة: ${appCityPulse.pharmacy} | المياه: ${appCityPulse.water}`);
+    if (document.getElementById('daily-to-tg')?.checked) {
+        const tgOk = await postToTelegramChannel({ mode: 'pulse', pulse: appCityPulse });
+        if (tgOk) showToast('تم تحديث النبض ونشره على تليغرام ✈️');
+    }
 }
 async function adminAddTransportUpdate() {
     const title = document.getElementById('admin-trans-title').value.trim(), desc = document.getElementById('admin-trans-desc').value.trim(); if (!title || !desc) { showToast('أدخل العنوان والتفاصيل', 'error'); return; }
@@ -1168,6 +1211,10 @@ async function sendAdminBroadcast() {
                 showToast('تم النشر داخل التطبيق (تأكد من إعدادات الوسيط)', 'warning');
             }
         } catch (e) {}
+        if (document.getElementById('broadcast-to-tg')?.checked) {
+            const tgOk = await postToTelegramChannel({ mode: 'broadcast', title, body, isEmergency });
+            if (tgOk) showToast('تم النشر أيضاً على قناة تليغرام @salkhad_smart ✈️');
+        }
     }
 }
 function renderWeatherFromObj(w) {
@@ -1263,7 +1310,7 @@ function initApp() {
     if (devicePushEnabled) setTimeout(() => initFcmBackgroundPush(), 1500);
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
-    const CURRENT_APP_VER = '7.3';
+    const CURRENT_APP_VER = '7.4';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});
@@ -1304,7 +1351,9 @@ document.addEventListener('click', (e) => {
     if (act === 'del-post-user') { confirmAndDeletePost(id, false); return; }
     if (act === 'del-my-pending') { deleteMyPendingPost(id); return; }
     if (act === 'edit-item') { openEditItemModal(id); return; }
-    if (act === 'approve-pending') { adminApprovePending(key); return; }
+    if (act === 'approve-pending') { adminApprovePending(key, false); return; }
+    if (act === 'approve-pending-tg') { adminApprovePending(key, true); return; }
+    if (act === 'post-item-tg') { adminPostItemToTelegram(id); return; }
     if (act === 'reject-pending') { adminRejectPending(key); return; }
     if (act === 'del-reported') { adminDeleteItem(id); dismissReport(key); return; }
     if (act === 'dismiss-report') { dismissReport(key); return; }

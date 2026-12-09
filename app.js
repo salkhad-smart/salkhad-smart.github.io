@@ -757,7 +757,6 @@ function isRegisteredUser() {
 
 function requireRegisteredUser(reasonText, onDone) {
     if (isRegisteredUser() || isStaff()) {
-        if (typeof onDone === 'function') onDone();
         return true;
     }
     pendingActionAfterRegister = typeof onDone === 'function' ? onDone : null;
@@ -1089,15 +1088,14 @@ async function handleWelcomeRegisterSubmit(e) {
         joinedAt: currentUser.joinedAt || Date.now(),
         lastActive: Date.now()
     };
+    const nextFn = typeof pendingActionAfterRegister === 'function' ? pendingActionAfterRegister : null;
     safeSetLocal('salkhad_user_profile_v3', currentUser);
     safeSetLocal('salkhad_welcome_dismissed', true);
     dismissWelcomeRegisterModal();
     updateAllViews();
     await syncUserProfileToCloud();
     showToast(`أهلاً بك يا ${name} في صلخد الذكي 💚`);
-    if (typeof pendingActionAfterRegister === 'function') {
-        const nextFn = pendingActionAfterRegister;
-        pendingActionAfterRegister = null;
+    if (nextFn) {
         setTimeout(() => nextFn(), 120);
     }
 }
@@ -1274,7 +1272,7 @@ async function approveSoldFromReport(itemId, fbKey) {
 function getMyIncomingMessages() {
     if (!currentUser) return [];
     return appMessages.filter(m => {
-        if (!m || !m.id || m.fromUserId === currentUser.id) return false;
+        if (!m || !m.id || isMyOwnMessage(m)) return false;
         const toMeById = Boolean(m.toUserId && m.toUserId === currentUser.id);
         const toMeByName = Boolean(currentUser.name && currentUser.name !== 'زائر جديد' && m.toName === currentUser.name);
         const toAdmin = Boolean(isStaff() && (m.toName || '').includes('إدارة'));
@@ -1309,9 +1307,17 @@ function markMyMessagesRead(silent = false) {
     if (!silent) showToast('تم تحديد جميع الرسائل كمقروءة ✓');
 }
 
+function isMyOwnMessage(m) {
+    if (!m || !currentUser) return false;
+    if (m.fromUserId === currentUser.id) return true;
+    if (isStaff() && m.viaAdmin) return true;
+    return false;
+}
+
 function getPartnerKeyForMessage(m) {
     if (!m || !currentUser) return '';
-    const mine = m.fromUserId === currentUser.id;
+    const mine = isMyOwnMessage(m);
+    if (!mine && m.viaAdmin && !isStaff()) return 'admin-support';
     const pId = mine ? (m.toUserId || '') : (m.fromUserId || '');
     const pName = (mine ? (m.toName || '') : (m.fromName || '')).trim();
     if (pId === 'support-team' || pName.includes('إدارة') || pName.includes('دعم صلخد')) return 'admin-support';
@@ -1325,14 +1331,14 @@ function buildChatThreads() {
             m.toUserId === currentUser.id ||
             (isRegisteredUser() && m.toName === currentUser.name) ||
             m.fromUserId === currentUser.id ||
-            (isStaff() && (m.toName || '').includes('إدارة'))
+            (isStaff() && (m.viaAdmin || (m.toName || '').includes('إدارة')))
         )
     );
     const map = new Map();
     myMsgs.forEach(m => {
         const key = getPartnerKeyForMessage(m);
         if (!key) return;
-        const mine = m.fromUserId === currentUser.id;
+        const mine = isMyOwnMessage(m);
         const pId = mine ? (m.toUserId || '') : (m.fromUserId || '');
         const pName = (mine ? (m.toName || '') : (m.fromName || '')).trim() || 'مستخدم';
         const displayName = key === 'admin-support' ? 'إدارة صلخد الذكي' : pName;
@@ -1344,6 +1350,7 @@ function buildChatThreads() {
         if (!mine && !readMessageIds.includes(m.id)) th.unread++;
         if ((m.ts || 0) > th.lastTs) th.lastTs = m.ts || 0;
     });
+    map.forEach(th => th.messages.sort((a, b) => (b.ts || 0) - (a.ts || 0)));
     return Array.from(map.values()).sort((a, b) => b.lastTs - a.lastTs);
 }
 
@@ -1355,14 +1362,14 @@ function renderActiveChatBubbles() {
     const msgs = appMessages
         .filter(m => {
             if (!m) return false;
-            const belongsToMe = m.toUserId === currentUser.id || (isRegisteredUser() && m.toName === currentUser.name) || m.fromUserId === currentUser.id || (isStaff() && (m.toName || '').includes('إدارة'));
+            const belongsToMe = m.toUserId === currentUser.id || (isRegisteredUser() && m.toName === currentUser.name) || m.fromUserId === currentUser.id || (isStaff() && (m.viaAdmin || (m.toName || '').includes('إدارة')));
             return belongsToMe && getPartnerKeyForMessage(m) === pKey;
         })
         .sort((a, b) => (a.ts || 0) - (b.ts || 0));
 
     let markedAny = false;
     msgs.forEach(m => {
-        if (m.fromUserId !== currentUser.id && m.id && !readMessageIds.includes(m.id)) {
+        if (!isMyOwnMessage(m) && m.id && !readMessageIds.includes(m.id)) {
             readMessageIds.push(m.id);
             markedAny = true;
         }
@@ -1375,7 +1382,7 @@ function renderActiveChatBubbles() {
     cont.innerHTML = !msgs.length
         ? `<div class="text-center py-10 text-xs text-slate-400"><span class="material-symbols-outlined text-4xl text-emerald-500/35 block mb-2">chat_bubble</span>ابدأ المحادثة مع ${esc(activeChatPartner.partnerName)} الآن 👇</div>`
         : msgs.map(m => {
-            const mine = m.fromUserId === currentUser.id;
+            const mine = isMyOwnMessage(m);
             const relTime = m.ts ? formatArabicRelativeTime(m.ts, m.time || 'الآن') : (m.time || 'الآن');
             const ctxHtml = (m.subject && m.subject !== 'رسالة مباشرة' && !m.subject.startsWith('محادثة'))
                 ? `<span class="block text-[10px] font-bold mb-1 ${mine ? 'text-emerald-100/90' : 'text-emerald-700 dark:text-emerald-300'}">${esc(m.subject)}</span>`
@@ -1415,7 +1422,7 @@ function renderUserMessages() {
             const last = th.messages[0];
             const relTime = last?.ts ? formatArabicRelativeTime(last.ts, last?.time || 'الآن') : (last?.time || 'الآن');
             const initial = th.key === 'admin-support' ? '🛡️' : esc(th.partnerName.slice(0, 1));
-            const preview = (last?.fromUserId === currentUser.id ? 'أنت: ' : '') + (last?.body || '');
+            const preview = (isMyOwnMessage(last) ? 'أنت: ' : '') + (last?.body || '');
             return `<button type="button" data-act="open-chat" data-key="${esc(th.key)}" data-id="${safeId(th.partnerId)}" data-name="${esc(th.partnerName)}" class="w-full text-right p-3 rounded-2xl flex items-center gap-3 transition ${th.unread > 0 ? 'bg-emerald-500/15 border-2 border-emerald-500/50' : 'bg-slate-500/5 hover:bg-emerald-500/10 border border-emerald-500/15'}"><div class="w-11 h-11 rounded-full bg-deep-forest text-emerald-300 flex items-center justify-center font-extrabold text-sm shrink-0">${initial}</div><div class="flex-1 min-w-0"><div class="flex justify-between items-center gap-2"><strong class="text-xs truncate">${esc(th.partnerName)}</strong><span class="text-[10px] text-slate-400 shrink-0">${esc(relTime)}</span></div><div class="flex justify-between items-center gap-2 mt-0.5"><p class="text-[11px] text-slate-500 dark:text-slate-300 truncate">${esc(preview)}</p>${th.unread > 0 ? `<span class="bg-emerald-600 text-white text-[10px] font-extrabold min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center shrink-0">${th.unread}</span>` : ''}</div></div></button>`;
         }).join('');
     renderActiveChatBubbles();
@@ -1454,13 +1461,16 @@ async function handleSendDirectMessage(e) {
     e.preventDefault();
     const body = document.getElementById('dm-body').value.trim();
     if (!body) return;
+    const toUserId = document.getElementById('dm-to-userid').value;
+    const toName = document.getElementById('dm-to-name').value.trim() || 'إدارة صلخد الذكي';
     const msg = {
         id: 'msg-' + Date.now(),
         ts: Date.now(),
         fromUserId: currentUser.id,
-        fromName: currentUser.name,
-        toUserId: document.getElementById('dm-to-userid').value,
-        toName: document.getElementById('dm-to-name').value.trim() || 'إدارة صلخد الذكي',
+        fromName: isStaff() ? 'إدارة صلخد الذكي' : currentUser.name,
+        viaAdmin: isStaff(),
+        toUserId,
+        toName,
         subject: document.getElementById('dm-subject').value.trim() || 'محادثة مباشرة',
         body,
         time: 'الآن'
@@ -1472,12 +1482,15 @@ async function handleSendDirectMessage(e) {
     renderActiveChatBubbles();
     renderUserMessages();
     try {
-        await fetch(`${FIREBASE_DB_URL}/salkhad_v4/messages.json`, {
+        const res = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/messages.json`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(msg)
         });
-    } catch (err) {}
+        if (!res.ok) showToast('تعذّر إرسال الرسالة للسحابة، حاول مجدداً', 'error');
+    } catch (err) {
+        showToast('انقطع الاتصال، تأكد من الإنترنت وحاول مجدداً', 'error');
+    }
 }
 
 function togglePriceFieldVisibility() {
@@ -2072,7 +2085,7 @@ function initApp() {
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => pullPublicFromCloud(true), 6000);
     setTimeout(() => { if (currentUser && currentUser.name && currentUser.name !== 'زائر جديد') syncUserProfileToCloud(); else maybeOpenWelcomeRegisterModal(); }, 3500);
-    const CURRENT_APP_VER = '7.9';
+    const CURRENT_APP_VER = '7.9.1';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

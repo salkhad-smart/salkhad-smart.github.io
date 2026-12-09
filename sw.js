@@ -1,4 +1,4 @@
-const CACHE_NAME = 'salkhad-smart-v7.9-secure';
+const CACHE_NAME = 'salkhad-smart-v7.9.1.1-secure';
 const FONT_CACHE = 'salkhad-fonts-v1';
 const FIREBASE_DB_URL = 'https://salkhad-smart-default-rtdb.firebaseio.com';
 const VAPID_PUBLIC_KEY = 'BMAARWfjgneNKBFExuCRPCh7EUylGllg3GwF1Z4mXUZ7GOOGzAfIvD4AMMkaL6UPJrNAEmuoHcLBenom7fp37E4';

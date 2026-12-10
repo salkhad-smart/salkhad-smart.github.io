@@ -1267,8 +1267,29 @@ function renderAdminUsersList() {
     listEl.innerHTML = filtered.map(u => {
         const postsCount = appItems.filter(i => i.authorId === u.id || (u.name && i.author === u.name)).length;
         const joinedStr = u.joinedAt ? new Date(u.joinedAt).toLocaleDateString('ar-SY', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
-        return `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 text-xs space-y-1"><div class="flex justify-between items-center gap-2"><strong class="text-emerald-800 dark:text-emerald-300">${esc(u.name)}</strong><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold">${postsCount} منشور</span></div><div class="text-[11px] text-slate-600 dark:text-slate-300">📍 ${esc(u.identityProof || 'غير محدد')}${u.contact ? ` • 📞 ${esc(u.contact)}` : ''}</div><div class="text-[10px] text-slate-400">تاريخ الانضمام: ${esc(joinedStr)}</div></div>`;
+        const delBtn = isOwner() ? `<button data-act="del-user" data-id="${esc(u.id)}" class="text-[10px] bg-red-500/15 text-error px-2 py-0.5 rounded-full font-bold hover:bg-red-500/25">حذف</button>` : '';
+        return `<div class="p-3 rounded-2xl bg-emerald-500/5 border border-emerald-500/15 text-xs space-y-1"><div class="flex justify-between items-center gap-2"><strong class="text-emerald-800 dark:text-emerald-300">${esc(u.name)}</strong><div class="flex items-center gap-1.5"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 rounded-full font-bold">${postsCount} منشور</span>${delBtn}</div></div><div class="text-[11px] text-slate-600 dark:text-slate-300">📍 ${esc(u.identityProof || 'غير محدد')}${u.contact ? ` • 📞 ${esc(u.contact)}` : ''}</div><div class="text-[10px] text-slate-400">تاريخ الانضمام: ${esc(joinedStr)}</div></div>`;
     }).join('');
+}
+
+async function adminDeleteUser(uid) {
+    if (!isOwner() || !uid) return;
+    const u = appRegisteredUsers.find(x => safeId(x.id) === uid || x.id === uid);
+    const label = u ? u.name : uid;
+    if (!confirm(`هل تريد حذف سجل المستخدم "${label}" من قائمة المسجّلين؟`)) return;
+    try {
+        const res = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/users/${encodeURIComponent(u ? u.id : uid)}.json${authQuery()}`, { method: 'DELETE' });
+        if (!res.ok) {
+            showToast('تعذر الحذف — تأكد من نشر قواعد Firebase المحدّثة (database.rules.json)', 'error');
+            return;
+        }
+        appRegisteredUsers = appRegisteredUsers.filter(x => x.id !== (u ? u.id : uid));
+        renderAdminUsersList();
+        logStaffActivity(`حذف سجل مستخدم مكرر: ${label}`);
+        showToast('تم حذف سجل المستخدم بنجاح ✓');
+    } catch (e) {
+        showToast('تعذر الاتصال بالخادم لحذف المستخدم', 'error');
+    }
 }
 
 function csvCell(val) {
@@ -2376,6 +2397,7 @@ document.addEventListener('click', (e) => {
     if (act === 'dismiss-report') { dismissReport(key); return; }
     if (act === 'toggle-mod') { toggleModeratorActive(id); return; }
     if (act === 'del-mod') { deleteModerator(id); return; }
+    if (act === 'del-user') { adminDeleteUser(id); return; }
     if (act === 'edit-emg') { editEmergencyContact(id); return; }
     if (act === 'del-emg') { deleteEmergencyContact(id); return; }
     if (act === 'call-emg') {

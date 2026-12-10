@@ -943,6 +943,8 @@ function updateAllViews() {
     document.getElementById('badge-count-jobs').innerText = jbN ? `${jbN} فرص` : 'لا فرص بعد';
     document.getElementById('badge-count-initiatives').innerText = inN ? `${inN} مبادرات` : 'لا مبادرات بعد';
     document.getElementById('stat-approved-count').innerText = appItems.length;
+    const prunedLocalPending = myLocalSubmissions.filter(p => !appItems.some(x => x.id === p.id) && (Date.now() - (p.ts || 0) < 7 * 86400000));
+    if (prunedLocalPending.length !== myLocalSubmissions.length) { myLocalSubmissions = prunedLocalPending; safeSetLocal('salkhad_my_pending', myLocalSubmissions); }
     document.getElementById('stat-pending-count').innerText = isStaff() ? appPendingItems.length : myLocalSubmissions.length;
     document.getElementById('admin-pending-num').innerText = appPendingItems.length;
     const repNum = document.getElementById('admin-reports-num'); if (repNum) repNum.innerText = appReports.length;
@@ -1093,9 +1095,10 @@ function buildItemCardHTML(item) {
     const deleteBtnHtml = canStaffDel
         ? `<button data-act="del-post-staff" data-id="${sid}" class="bg-red-500/15 text-error px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1 mr-auto" title="حذف المنشور"><span class="material-symbols-outlined text-[14px]">delete</span><span>حذف</span></button>`
         : (isMyPost ? `<button data-act="del-post-user" data-id="${sid}" class="bg-red-500/15 text-error px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1 mr-auto" title="حذف منشوري"><span class="material-symbols-outlined text-[14px]">delete</span><span>حذف منشوري</span></button>` : '');
+    const canDmItem = !item.postedOnBehalf && Boolean(item.authorAnonUid || item.authorId);
     const contactActionsHtml = sold
         ? `<span class="text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2.5 py-1.5 rounded-xl flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">sell</span><span>تم البيع — التواصل مغلق</span></span>`
-        : `${hasPhone && isMobilePhone ? `<button data-act="wa" data-id="${sid}" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">chat</span><span>واتساب</span></button>` : ''}${hasPhone ? `<button data-act="call" data-id="${sid}" class="bg-deep-forest text-emerald-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">call</span><span>${esc(item.phone)}</span></button>` : ''}<button data-act="dm-item" data-id="${sid}" class="bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">mail</span><span>رسالة</span></button>`;
+        : `${hasPhone && isMobilePhone ? `<button data-act="wa" data-id="${sid}" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">chat</span><span>واتساب</span></button>` : ''}${hasPhone ? `<button data-act="call" data-id="${sid}" class="bg-deep-forest text-emerald-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">call</span><span>${esc(item.phone)}</span></button>` : ''}${canDmItem ? `<button data-act="dm-item" data-id="${sid}" class="bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">mail</span><span>رسالة</span></button>` : ''}`;
     return `<div data-item-card="${sid}" class="emerald-card p-4 rounded-2xl ${sold ? 'opacity-80 border-rose-500/30' : ''}"><div class="flex justify-between items-start gap-2 mb-1.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full">${esc(item.tag)}</span>${soldBadgeHtml}${priceBadgeHtml}<button data-act="upvote" data-id="${sid}" class="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">⭐ ${esc(item.rating || 4.9)} (${esc(item.votes || 5)})</button></div><div class="flex items-center gap-0.5"><button data-act="fav" data-id="${sid}" class="p-1 rounded-lg ${isFav ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'}"><span class="material-symbols-outlined text-[18px] ${isFav ? 'icon-filled' : ''}">favorite</span></button><button data-act="share" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-emerald-500"><span class="material-symbols-outlined text-[18px]">share</span></button><button data-act="report" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-error" title="إبلاغ"><span class="material-symbols-outlined text-[17px]">flag</span></button></div></div>${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-44")}<h4 class="font-extrabold text-sm mb-1 ${sold ? 'line-through text-slate-500' : ''}">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2.5">${esc(item.desc)}</p><div class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-emerald-500">location_on</span><span>${esc(item.location)}${item.author && item.author !== 'مواطن' && item.author !== 'زائر جديد' ? ' • <strong>' + esc(item.author) + '</strong>' : ''}</span></div><div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-500/15">${contactActionsHtml}${soldActionHtml}${deleteBtnHtml}</div></div>`;
 }
 
@@ -1678,14 +1681,27 @@ function openSubmitModal(defaultCat = 'directory') {
     const pEl = document.getElementById('sub-price'); if (pEl) pEl.value = '';
     togglePriceFieldVisibility();
     clearSubImage();
-    if (currentUser.name !== 'زائر جديد') document.getElementById('sub-author-realname').value = currentUser.name;
-    if (currentUser.identityProof) document.getElementById('sub-identity-proof').value = currentUser.identityProof;
+    const obWrap = document.getElementById('sub-on-behalf-wrap');
+    const obChk = document.getElementById('sub-on-behalf');
+    if (obWrap) obWrap.classList.toggle('hidden', !isStaff());
+    if (obChk) obChk.checked = isStaff();
+    if (isStaff()) {
+        document.getElementById('sub-author-realname').value = '';
+        document.getElementById('sub-identity-proof').value = 'نشر إدارة بالنيابة';
+    } else {
+        if (currentUser.name !== 'زائر جديد') document.getElementById('sub-author-realname').value = currentUser.name;
+        if (currentUser.identityProof) document.getElementById('sub-identity-proof').value = currentUser.identityProof;
+    }
     document.getElementById('submit-modal').classList.remove('hidden'); document.getElementById('submit-modal').classList.add('flex');
 }
 function openSubmitModalFromSection() { const cat = ['directory', 'marketplace', 'offers', 'transport', 'jobs', 'initiatives'].includes(currentModalSection) ? currentModalSection : 'directory'; closeSectionModal(); openSubmitModal(cat); }
 function openEditItemModal(itemId) {
     const t = appItems.find(i => i.id === itemId); if (!t || !isStaff()) return;
     document.getElementById('sub-edit-item-id').value = t.id; document.getElementById('sub-author-realname').value = t.author || ''; document.getElementById('sub-identity-proof').value = 'تعديل مشرف';
+    const obWrap = document.getElementById('sub-on-behalf-wrap');
+    const obChk = document.getElementById('sub-on-behalf');
+    if (obWrap) obWrap.classList.remove('hidden');
+    if (obChk) obChk.checked = Boolean(t.postedOnBehalf || (!t.authorId && !t.authorAnonUid));
     document.getElementById('sub-category').value = t.category; document.getElementById('sub-tag').value = t.tag; document.getElementById('sub-title').value = t.title;
     const pEl = document.getElementById('sub-price'); if (pEl) pEl.value = t.price || '';
     togglePriceFieldVisibility();
@@ -1729,19 +1745,21 @@ async function handleUserSubmission(e) {
     if (subBtn) { subBtn.disabled = false; subBtn.innerText = origBtnText; }
     const imageUrl = finalImages[0] || '';
     const realName = document.getElementById('sub-author-realname').value.trim(), idProof = document.getElementById('sub-identity-proof').value.trim(), category = document.getElementById('sub-category').value, tag = document.getElementById('sub-tag').value, title = document.getElementById('sub-title').value.trim(), price = (document.getElementById('sub-price')?.value || '').trim().slice(0, 60), location = document.getElementById('sub-location').value.trim(), phone = document.getElementById('sub-phone').value.trim() || currentUser.contact || 'غير محدد', desc = document.getElementById('sub-desc').value.trim();
-    currentUser.name = realName; currentUser.identityProof = idProof; if (phone && phone !== 'غير محدد' && !currentUser.contact) currentUser.contact = phone; safeSetLocal('salkhad_user_profile_v3', currentUser); safeSetLocal('salkhad_welcome_dismissed', true); syncUserProfileToCloud();
+    if (!isStaff()) { currentUser.name = realName; currentUser.identityProof = idProof; if (phone && phone !== 'غير محدد' && !currentUser.contact) currentUser.contact = phone; safeSetLocal('salkhad_user_profile_v3', currentUser); safeSetLocal('salkhad_welcome_dismissed', true); syncUserProfileToCloud(); }
 
+    const onBehalf = isStaff() && Boolean(document.getElementById('sub-on-behalf')?.checked);
     if (editId && isStaff()) {
         const ex = appItems.find(i => i.id === editId);
         if (ex) {
             getItemImages(ex).forEach(oldU => { if (!finalImages.includes(oldU)) deleteRemoteImage(oldU); });
-            Object.assign(ex, { category, tag, title, price, location, phone, desc, imageUrl, images: finalImages, author: realName, createdAt: 'معدّل الآن' });
+            Object.assign(ex, { category, tag, title, price, location, phone, desc, imageUrl, images: finalImages, author: realName, postedOnBehalf: onBehalf, createdAt: 'معدّل الآن' });
+            if (onBehalf) { ex.authorId = ''; ex.authorAnonUid = ''; }
         }
         safeSetLocal('salkhad_v4_items', appItems); await pushPublicDataToCloud(); logStaffActivity(`عدّل الإعلان: ${title}`);
         closeSubmitModal(); updateAllViews(); showToast('تم حفظ التعديلات ✓'); return;
     }
     if (isStaff()) {
-        const newItem = { id: 'item-' + Date.now(), ts: Date.now(), category, tag, title, price, sold: false, location, phone, desc, imageUrl, images: finalImages, status: 'approved', author: realName, authorId: currentUser.id, authorAnonUid: getActiveAuthUid(), rating: 5.0, votes: 1, createdAt: 'الآن' };
+        const newItem = { id: 'item-' + Date.now(), ts: Date.now(), category, tag, title, price, sold: false, location, phone, desc, imageUrl, images: finalImages, status: 'approved', author: realName, postedOnBehalf: onBehalf, authorId: onBehalf ? '' : currentUser.id, authorAnonUid: onBehalf ? '' : getActiveAuthUid(), rating: 5.0, votes: 1, createdAt: 'الآن' };
         appItems.unshift(newItem);
         safeSetLocal('salkhad_v4_items', appItems); await pushPublicDataToCloud(); logStaffActivity(`نشر خدمة مباشرة: ${title}`);
         document.getElementById('user-submit-form').reset(); closeSubmitModal(); updateAllViews();
@@ -2383,5 +2401,5 @@ document.addEventListener('click', (e) => {
     if (act === 'report') openReportModal(item.id, item.title || '');
     else if (act === 'wa') openWhatsAppChat(item.phone, item.title || '');
     else if (act === 'call') copyPhoneNumber(item.phone, item.title || '');
-    else if (act === 'dm-item') openDirectMessageModal(item.authorAnonUid || item.authorId || '', item.author || 'صاحب الإعلان', item.title || '');
+    else if (act === 'dm-item') { if (item.postedOnBehalf || (!item.authorAnonUid && !item.authorId)) { showToast('التواصل مع هذه الخدمة يتم مباشرة عبر الهاتف أو واتساب', 'info'); return; } openDirectMessageModal(item.authorAnonUid || item.authorId || '', item.author || 'صاحب الإعلان', item.title || ''); }
 });

@@ -1,8 +1,8 @@
-const CACHE_NAME = 'salkhad-smart-v8.0.3-secure';
+const CACHE_NAME = 'salkhad-smart-v8.0.5-secure';
 const FONT_CACHE = 'salkhad-fonts-v1';
 const FIREBASE_DB_URL = 'https://salkhad-smart-default-rtdb.firebaseio.com';
 const VAPID_PUBLIC_KEY = 'BMAARWfjgneNKBFExuCRPCh7EUylGllg3GwF1Z4mXUZ7GOOGzAfIvD4AMMkaL6UPJrNAEmuoHcLBenom7fp37E4';
-const ASSETS = ['./', './index.html', './styles.css?v=7.1', './app.js?v=8.0.3', './manifest.json', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png', './apple-touch-icon.png'];
+const ASSETS = ['./', './index.html', './styles.css?v=7.1', './app.js?v=8.0.5', './manifest.json', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png', './apple-touch-icon.png'];
 
 function urlBase64ToUint8ArraySW(base64String) {
   const padding = '='.repeat((4 - base64String.length % 4) % 4);

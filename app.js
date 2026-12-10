@@ -1741,9 +1741,12 @@ async function handleUserSubmission(e) {
         closeSubmitModal(); updateAllViews(); showToast('تم حفظ التعديلات ✓'); return;
     }
     if (isStaff()) {
-        appItems.unshift({ id: 'item-' + Date.now(), ts: Date.now(), category, tag, title, price, sold: false, location, phone, desc, imageUrl, images: finalImages, status: 'approved', author: realName, authorId: currentUser.id, authorAnonUid: getActiveAuthUid(), rating: 5.0, votes: 1, createdAt: 'الآن' });
+        const newItem = { id: 'item-' + Date.now(), ts: Date.now(), category, tag, title, price, sold: false, location, phone, desc, imageUrl, images: finalImages, status: 'approved', author: realName, authorId: currentUser.id, authorAnonUid: getActiveAuthUid(), rating: 5.0, votes: 1, createdAt: 'الآن' };
+        appItems.unshift(newItem);
         safeSetLocal('salkhad_v4_items', appItems); await pushPublicDataToCloud(); logStaffActivity(`نشر خدمة مباشرة: ${title}`);
-        document.getElementById('user-submit-form').reset(); closeSubmitModal(); updateAllViews(); showToast('تم النشر مباشرة ✓'); return;
+        document.getElementById('user-submit-form').reset(); closeSubmitModal(); updateAllViews();
+        triggerDevicePushNotification(`إضافة جديدة: ${tag}`, `تم نشر "${title}" في صلخد الذكي.`, false, newItem.imageUrl || '');
+        showToast('تم النشر مباشرة مع إرسال التنبيه ✓'); return;
     }
     const anonForSub = await ensureAnonSession();
     const pendingObj = { id: 'item-' + Date.now(), ts: Date.now(), category, tag, title, price, location, phone, desc, imageUrl, images: finalImages, author: realName, authorId: currentUser.id, authorAnonUid: (anonForSub && anonForSub.uid) || '', identityProof: idProof, createdAt: 'الآن' };

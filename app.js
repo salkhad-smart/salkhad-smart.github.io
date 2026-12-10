@@ -31,11 +31,12 @@ function buildItemImagesGalleryHTML(imgs, title, heightClass = 'h-44') {
     if (!imgs || !imgs.length) return '';
     const safeListAttr = esc(imgs.join('|'));
     if (imgs.length === 1) {
-        return `<img src="${imgs[0]}" alt="${esc(title)}" loading="lazy" data-act="zoom-img" data-url="${imgs[0]}" data-imgs="${safeListAttr}" data-idx="0" class="w-full ${heightClass} object-cover rounded-xl mb-2.5 cursor-pointer border border-emerald-500/20 bg-slate-900/20"/>`;
+        const u0 = esc(imgs[0]);
+        return `<img src="${u0}" alt="${esc(title)}" loading="lazy" data-act="zoom-img" data-url="${u0}" data-imgs="${safeListAttr}" data-idx="0" class="w-full ${heightClass} object-cover rounded-xl mb-2.5 cursor-pointer border border-emerald-500/20 bg-slate-900/20"/>`;
     }
     const gridCols = imgs.length === 2 ? 'grid-cols-2' : (imgs.length === 3 ? 'grid-cols-3' : 'grid-cols-2');
     const tileH = imgs.length >= 3 ? 'h-28' : 'h-36';
-    return `<div class="relative mb-2.5"><div class="grid ${gridCols} gap-1.5">${imgs.map((u, idx) => `<img src="${u}" alt="${esc(title)}" loading="lazy" data-act="zoom-img" data-url="${u}" data-imgs="${safeListAttr}" data-idx="${idx}" class="w-full ${tileH} object-cover rounded-xl cursor-pointer border border-emerald-500/20 bg-slate-900/20"/>`).join('')}</div><span class="pointer-events-none absolute top-2 left-2 bg-black/70 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">📷 ${imgs.length} صور</span></div>`;
+    return `<div class="relative mb-2.5"><div class="grid ${gridCols} gap-1.5">${imgs.map((u, idx) => { const su = esc(u); return `<img src="${su}" alt="${esc(title)}" loading="lazy" data-act="zoom-img" data-url="${su}" data-imgs="${safeListAttr}" data-idx="${idx}" class="w-full ${tileH} object-cover rounded-xl cursor-pointer border border-emerald-500/20 bg-slate-900/20"/>`; }).join('')}</div><span class="pointer-events-none absolute top-2 left-2 bg-black/70 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">📷 ${imgs.length} صور</span></div>`;
 }
 
 function renderLightboxCurrent() {
@@ -350,19 +351,36 @@ async function refreshAndTestMyPush() {
 
 async function sendBackgroundPushViaWorker(title, body, isEmergency = false) {
     if (!isStaff() || !(await ensureFreshToken())) return { ok: false, sent: 0, total: 0 };
+    const BATCH_LIMIT = 35;
+    let offset = 0, totalSent = 0, totalCleaned = 0, totalSubs = 0, anyOk = false;
     try {
-        const res = await fetch(PUSH_WORKER_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ idToken: authSession.idToken, uid: authSession.uid, title, body, isEmergency })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (res.ok && data.ok) {
-            if (typeof data.total === 'number') {
-                appPushSubsCount = Math.max(0, data.total - (data.cleaned || 0));
-                renderBroadcastSubsCount();
-            }
-            return { ok: true, sent: data.sent || 0, total: data.total || 0 };
+        for (let step = 0; step < 30; step++) {
+            const res = await fetch(PUSH_WORKER_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    idToken: authSession.idToken,
+                    uid: authSession.uid,
+                    title,
+                    body,
+                    isEmergency,
+                    offset,
+                    limit: BATCH_LIMIT
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.ok) break;
+            anyOk = true;
+            totalSent += Number(data.sent || 0);
+            totalCleaned += Number(data.cleaned || 0);
+            if (typeof data.total === 'number') totalSubs = data.total;
+            if (data.done || data.nextOffset === null || data.nextOffset === undefined || data.nextOffset <= offset) break;
+            offset = Number(data.nextOffset);
+        }
+        if (anyOk) {
+            appPushSubsCount = Math.max(0, totalSubs - totalCleaned);
+            renderBroadcastSubsCount();
+            return { ok: true, sent: totalSent, total: totalSubs };
         }
     } catch (e) {}
     return { ok: false, sent: 0, total: 0 };
@@ -407,7 +425,7 @@ let appCityPulse = { ...DEFAULT_PULSE };
 let appStaffUids = {};
 let appStaffMeta = { ownerEmail: '', directive: 'مرحباً بفريق الإشراف! تأكد من تحديث الصيدلية المناوبة والمياه يومياً.', directiveTime: 'محدّث', moderators: [], activityLog: [] };
 let userFavorites = [], userVotedIds = [], myLocalSubmissions = [], myDeletedItemIds = safeGet('salkhad_my_deleted_ids', []), mySoldItemIds = safeGet('salkhad_my_sold_ids', []), readNotifIds = safeGet('salkhad_read_notif_ids', []), readMessageIds = safeGet('salkhad_read_msg_ids', []), seenMessageIds = safeGet('salkhad_seen_msg_ids', null);
-let currentUser = null, authSession = null, devicePushEnabled = false;
+let currentUser = null, authSession = null, anonSession = null, devicePushEnabled = false;
 let currentModalSection = 'directory', currentModalFilter = 'الكل', currentModalHood = 'الكل', lastSeenNotifId = '', uniqueVisitorsCount = 1;
 let pendingActionAfterRegister = null;
 let activeChatPartner = null;
@@ -417,6 +435,104 @@ function safeSetLocal(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); 
 function isStaff() { return Boolean(authSession && authSession.idToken); }
 function isOwner() { return Boolean(authSession && authSession.role === 'owner'); }
 function authQuery() { return authSession && authSession.idToken ? `?auth=${encodeURIComponent(authSession.idToken)}` : ''; }
+
+function getActiveAuthUid() {
+    if (isStaff() && authSession.uid) return authSession.uid;
+    return (anonSession && anonSession.uid) ? anonSession.uid : '';
+}
+
+function getActiveAuthToken() {
+    if (isStaff() && authSession.idToken) return authSession.idToken;
+    return (anonSession && anonSession.idToken) ? anonSession.idToken : '';
+}
+
+async function ensureAnonSession() {
+    if (isStaff()) {
+        if (await ensureFreshToken()) return { uid: authSession.uid, idToken: authSession.idToken };
+        return null;
+    }
+    if (!anonSession) anonSession = safeGet('salkhad_anon_session_v1', null);
+    if (anonSession && anonSession.uid && anonSession.idToken && anonSession.expiresAt && Date.now() < anonSession.expiresAt) {
+        if (currentUser && !currentUser.anonUid) { currentUser.anonUid = anonSession.uid; safeSetLocal('salkhad_user_profile_v3', currentUser); }
+        return anonSession;
+    }
+    if (anonSession && anonSession.refreshToken) {
+        try {
+            const r = await fetch(`${SECURE_TOKEN_URL}?key=${FIREBASE_API_KEY}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(anonSession.refreshToken)}`
+            });
+            const d = await r.json();
+            if (r.ok && d.id_token) {
+                anonSession = {
+                    uid: d.user_id || anonSession.uid,
+                    idToken: d.id_token,
+                    refreshToken: d.refresh_token || anonSession.refreshToken,
+                    expiresAt: Date.now() + (Number(d.expires_in || 3600) - 120) * 1000
+                };
+                safeSetLocal('salkhad_anon_session_v1', anonSession);
+                if (currentUser) { currentUser.anonUid = anonSession.uid; safeSetLocal('salkhad_user_profile_v3', currentUser); }
+                return anonSession;
+            }
+        } catch (e) {}
+    }
+    try {
+        const res = await fetch(`${AUTH_BASE}/accounts:signUp?key=${FIREBASE_API_KEY}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ returnSecureToken: true })
+        });
+        const d = await res.json();
+        if (res.ok && d.idToken && d.localId) {
+            anonSession = {
+                uid: d.localId,
+                idToken: d.idToken,
+                refreshToken: d.refreshToken || '',
+                expiresAt: Date.now() + (Number(d.expiresIn || 3600) - 120) * 1000
+            };
+            safeSetLocal('salkhad_anon_session_v1', anonSession);
+            if (currentUser) { currentUser.anonUid = anonSession.uid; safeSetLocal('salkhad_user_profile_v3', currentUser); }
+            return anonSession;
+        }
+    } catch (e) {}
+    return null;
+}
+
+async function pullPrivateUserChats() {
+    try {
+        if (isStaff()) {
+            if (!(await ensureFreshToken())) return;
+            const res = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/user_chats.json${authQuery()}`);
+            if (!res.ok) return;
+            const rootObj = await res.json();
+            const byId = new Map();
+            if (rootObj && typeof rootObj === 'object') {
+                Object.entries(rootObj).forEach(([mailboxUid, msgsObj]) => {
+                    if (!msgsObj || typeof msgsObj !== 'object') return;
+                    Object.values(msgsObj).forEach(m => {
+                        if (!m || !m.id) return;
+                        if (!byId.has(m.id)) byId.set(m.id, { ...m, _mailboxUid: mailboxUid });
+                    });
+                });
+            }
+            appMessages = Array.from(byId.values()).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+            safeSetLocal('salkhad_v4_msgs', appMessages);
+            checkAndNotifyNewIncomingMessages();
+            return;
+        }
+        const sess = await ensureAnonSession();
+        if (!sess || !sess.uid || !sess.idToken) return;
+        const res = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/user_chats/${encodeURIComponent(sess.uid)}.json?auth=${encodeURIComponent(sess.idToken)}`);
+        if (!res.ok) return;
+        const mObj = await res.json();
+        appMessages = (mObj && typeof mObj === 'object')
+            ? Object.values(mObj).filter(m => m && m.id).map(m => ({ ...m, _mailboxUid: sess.uid })).sort((a, b) => (b.ts || 0) - (a.ts || 0))
+            : [];
+        safeSetLocal('salkhad_v4_msgs', appMessages);
+        checkAndNotifyNewIncomingMessages();
+    } catch (e) {}
+}
 
 async function ensureFreshToken() {
     if (!authSession || !authSession.idToken) return false;
@@ -518,15 +634,7 @@ async function pullPublicFromCloud(silent = false) {
         }
         const statsRes = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/stats/uniqueVisitors.json`);
         if (statsRes.ok) { const v = await statsRes.json(); if (typeof v === 'number' && v >= 1) { uniqueVisitorsCount = Math.max(uniqueVisitorsCount, v); renderVisitorBadge(); } }
-        const msgRes = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/messages.json`);
-        if (msgRes.ok) {
-            const mObj = await msgRes.json();
-            if (mObj && typeof mObj === 'object') {
-                appMessages = Object.values(mObj).sort((a, b) => (b.ts || 0) - (a.ts || 0));
-                safeSetLocal('salkhad_v4_msgs', appMessages);
-                checkAndNotifyNewIncomingMessages();
-            }
-        }
+        await pullPrivateUserChats();
         if (isStaff()) await pullPrivateStaffData();
         updateAllViews();
         updateCloudBadge(true, 'متصل ومحدّث الآن ✓');
@@ -994,7 +1102,7 @@ function openSectionModal(section, presetFilter = 'الكل') {
     else if (section === 'initiatives') { icon.innerText = 'handshake'; title.innerText = 'المبادرات المجتمعية والتكافل'; sub.innerText = 'منشورات أهلية مستقلة للأدوية ونداءات الدم'; renderFilterPills(['الكل', 'دواء متوفر / مطلوب']); }
     renderSectionItems();
 }
-function renderFilterPills(tags) { const bar = document.getElementById('modal-filter-bar'); bar.innerHTML = tags.map(t => `<button onclick="openSectionModal('${currentModalSection}', '${t}')" data-active="${currentModalFilter === t ? '1' : '0'}" class="px-3 py-1.5 rounded-full text-xs font-bold shrink-0 ${currentModalFilter === t ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-deep-forest border border-emerald-500/20'}">${t}</button>`).join(''); const act = bar.querySelector('[data-active="1"]'); if (act && act.scrollIntoView) setTimeout(() => act.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }), 50); }
+function renderFilterPills(tags) { const bar = document.getElementById('modal-filter-bar'); bar.innerHTML = tags.map(t => `<button type="button" data-act="filter-tag" data-section="${esc(currentModalSection)}" data-tag="${esc(t)}" data-active="${currentModalFilter === t ? '1' : '0'}" class="px-3 py-1.5 rounded-full text-xs font-bold shrink-0 ${currentModalFilter === t ? 'bg-emerald-600 text-white' : 'bg-white dark:bg-deep-forest border border-emerald-500/20'}">${esc(t)}</button>`).join(''); const act = bar.querySelector('[data-active="1"]'); if (act && act.scrollIntoView) setTimeout(() => act.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }), 50); }
 function renderSectionItems() {
     const body = document.getElementById('modal-section-body');
     let items = currentModalSection === 'favorites' ? appItems.filter(i => userFavorites.includes(i.id)) : appItems.filter(i => i.category === currentModalSection);
@@ -1239,7 +1347,7 @@ async function markItemSoldByUser(id) {
         itemId: id,
         itemTitle: item.title,
         reason: 'تم البيع ✓ — طلب إغلاق من المعلن',
-        notes: `المعلن (${currentUser?.name || 'مواطن'}) أكد بيع هذا الغرض وطلب إيقاف الاتصالات.`,
+        notes: `المعلن (${currentUser?.name || 'صاحب الإعلان'}) أكد بيع هذا الغرض وطلب إيقاف الاتصالات.`,
         reporter: currentUser?.name || 'المعلن',
         time: new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' })
     };
@@ -1271,12 +1379,13 @@ async function approveSoldFromReport(itemId, fbKey) {
 
 function getMyIncomingMessages() {
     if (!currentUser) return [];
+    const myUid = getActiveAuthUid();
     return appMessages.filter(m => {
         if (!m || !m.id || isMyOwnMessage(m)) return false;
+        const toMeByUid = Boolean(myUid && (m.toUserId === myUid || m._mailboxUid === myUid));
         const toMeById = Boolean(m.toUserId && m.toUserId === currentUser.id);
-        const toMeByName = Boolean(currentUser.name && currentUser.name !== 'زائر جديد' && m.toName === currentUser.name);
         const toAdmin = Boolean(isStaff() && (m.toName || '').includes('إدارة'));
-        return toMeById || toMeByName || toAdmin;
+        return toMeByUid || toMeById || toAdmin;
     });
 }
 
@@ -1309,6 +1418,8 @@ function markMyMessagesRead(silent = false) {
 
 function isMyOwnMessage(m) {
     if (!m || !currentUser) return false;
+    const myUid = getActiveAuthUid();
+    if (myUid && m.fromUid === myUid) return true;
     if (m.fromUserId === currentUser.id) return true;
     if (isStaff() && m.viaAdmin) return true;
     return false;
@@ -1318,20 +1429,23 @@ function getPartnerKeyForMessage(m) {
     if (!m || !currentUser) return '';
     const mine = isMyOwnMessage(m);
     if (!mine && m.viaAdmin && !isStaff()) return 'admin-support';
-    const pId = mine ? (m.toUserId || '') : (m.fromUserId || '');
+    const pId = mine
+        ? (m.toUserId || (isStaff() ? (m._mailboxUid || '') : ''))
+        : (m.fromUid || m.fromUserId || (isStaff() ? (m._mailboxUid || '') : ''));
     const pName = (mine ? (m.toName || '') : (m.fromName || '')).trim();
-    if (pId === 'support-team' || pName.includes('إدارة') || pName.includes('دعم صلخد')) return 'admin-support';
+    if (!isStaff() && (pId === 'support-team' || pName.includes('إدارة') || pName.includes('دعم صلخد'))) return 'admin-support';
     return pId ? ('uid:' + pId) : ('name:' + pName.toLowerCase());
 }
 
 function buildChatThreads() {
     if (!currentUser) return [];
+    const myUid = getActiveAuthUid();
     const myMsgs = appMessages.filter(m =>
         m && (
+            (myUid && (m._mailboxUid === myUid || m.fromUid === myUid || m.toUserId === myUid)) ||
             m.toUserId === currentUser.id ||
-            (isRegisteredUser() && m.toName === currentUser.name) ||
             m.fromUserId === currentUser.id ||
-            (isStaff() && (m.viaAdmin || (m.toName || '').includes('إدارة')))
+            (isStaff() && (m.viaAdmin || (m.toName || '').includes('إدارة') || Boolean(m._mailboxUid)))
         )
     );
     const map = new Map();
@@ -1339,7 +1453,9 @@ function buildChatThreads() {
         const key = getPartnerKeyForMessage(m);
         if (!key) return;
         const mine = isMyOwnMessage(m);
-        const pId = mine ? (m.toUserId || '') : (m.fromUserId || '');
+        const pId = mine
+            ? (m.toUserId || (isStaff() ? (m._mailboxUid || '') : ''))
+            : (m.fromUid || m.fromUserId || (isStaff() ? (m._mailboxUid || '') : ''));
         const pName = (mine ? (m.toName || '') : (m.fromName || '')).trim() || 'مستخدم';
         const displayName = key === 'admin-support' ? 'إدارة صلخد الذكي' : pName;
         if (!map.has(key)) {
@@ -1362,7 +1478,8 @@ function renderActiveChatBubbles() {
     const msgs = appMessages
         .filter(m => {
             if (!m) return false;
-            const belongsToMe = m.toUserId === currentUser.id || (isRegisteredUser() && m.toName === currentUser.name) || m.fromUserId === currentUser.id || (isStaff() && (m.viaAdmin || (m.toName || '').includes('إدارة')));
+            const myUid = getActiveAuthUid();
+            const belongsToMe = (myUid && (m._mailboxUid === myUid || m.fromUid === myUid || m.toUserId === myUid)) || m.toUserId === currentUser.id || m.fromUserId === currentUser.id || (isStaff() && (m.viaAdmin || (m.toName || '').includes('إدارة') || Boolean(m._mailboxUid)));
             return belongsToMe && getPartnerKeyForMessage(m) === pKey;
         })
         .sort((a, b) => (a.ts || 0) - (b.ts || 0));
@@ -1461,12 +1578,20 @@ async function handleSendDirectMessage(e) {
     e.preventDefault();
     const body = document.getElementById('dm-body').value.trim();
     if (!body) return;
-    const toUserId = document.getElementById('dm-to-userid').value;
+    const sess = await ensureAnonSession();
+    if (!sess || !sess.uid || !sess.idToken) {
+        showToast('تأكد من تفعيل الدخول الآمن والإنترنت وحاول مجدداً', 'error');
+        return;
+    }
+    const myUid = sess.uid;
+    const token = sess.idToken;
+    const toUserId = document.getElementById('dm-to-userid').value.trim();
     const toName = document.getElementById('dm-to-name').value.trim() || 'إدارة صلخد الذكي';
     const msg = {
-        id: 'msg-' + Date.now(),
+        id: 'msg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
         ts: Date.now(),
-        fromUserId: currentUser.id,
+        fromUid: myUid,
+        fromUserId: myUid,
         fromName: isStaff() ? 'إدارة صلخد الذكي' : currentUser.name,
         viaAdmin: isStaff(),
         toUserId,
@@ -1475,19 +1600,30 @@ async function handleSendDirectMessage(e) {
         body,
         time: 'الآن'
     };
-    appMessages.unshift(msg);
+    const primaryMailbox = isStaff() ? (toUserId || myUid) : myUid;
+    appMessages.unshift({ ...msg, _mailboxUid: primaryMailbox });
     safeSetLocal('salkhad_v4_msgs', appMessages);
     document.getElementById('dm-body').value = '';
     document.getElementById('dm-subject').value = 'محادثة مباشرة';
     renderActiveChatBubbles();
     renderUserMessages();
     try {
-        const res = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/messages.json`, {
+        const res = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/user_chats/${encodeURIComponent(primaryMailbox)}.json?auth=${encodeURIComponent(token)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(msg)
         });
-        if (!res.ok) showToast('تعذّر إرسال الرسالة للسحابة، حاول مجدداً', 'error');
+        if (!res.ok) {
+            showToast('تعذّر إرسال الرسالة للسحابة، تأكد من تحديث القواعد', 'error');
+            return;
+        }
+        if (!isStaff() && toUserId && toUserId !== myUid && !toUserId.startsWith('usr-')) {
+            fetch(`${FIREBASE_DB_URL}/salkhad_v4/user_chats/${encodeURIComponent(toUserId)}.json?auth=${encodeURIComponent(token)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(msg)
+            }).catch(() => {});
+        }
     } catch (err) {
         showToast('انقطع الاتصال، تأكد من الإنترنت وحاول مجدداً', 'error');
     }
@@ -1569,11 +1705,12 @@ async function handleUserSubmission(e) {
         closeSubmitModal(); updateAllViews(); showToast('تم حفظ التعديلات ✓'); return;
     }
     if (isStaff()) {
-        appItems.unshift({ id: 'item-' + Date.now(), ts: Date.now(), category, tag, title, price, sold: false, location, phone, desc, imageUrl, images: finalImages, status: 'approved', author: realName, authorId: currentUser.id, rating: 5.0, votes: 1, createdAt: 'الآن' });
+        appItems.unshift({ id: 'item-' + Date.now(), ts: Date.now(), category, tag, title, price, sold: false, location, phone, desc, imageUrl, images: finalImages, status: 'approved', author: realName, authorId: currentUser.id, authorAnonUid: getActiveAuthUid(), rating: 5.0, votes: 1, createdAt: 'الآن' });
         safeSetLocal('salkhad_v4_items', appItems); await pushPublicDataToCloud(); logStaffActivity(`نشر خدمة مباشرة: ${title}`);
         document.getElementById('user-submit-form').reset(); closeSubmitModal(); updateAllViews(); showToast('تم النشر مباشرة ✓'); return;
     }
-    const pendingObj = { id: 'item-' + Date.now(), ts: Date.now(), category, tag, title, price, location, phone, desc, imageUrl, images: finalImages, author: realName, authorId: currentUser.id, identityProof: idProof, createdAt: 'الآن' };
+    const anonForSub = await ensureAnonSession();
+    const pendingObj = { id: 'item-' + Date.now(), ts: Date.now(), category, tag, title, price, location, phone, desc, imageUrl, images: finalImages, author: realName, authorId: currentUser.id, authorAnonUid: (anonForSub && anonForSub.uid) || '', identityProof: idProof, createdAt: 'الآن' };
     myLocalSubmissions.unshift(pendingObj); safeSetLocal('salkhad_my_pending', myLocalSubmissions);
     try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pendingObj) }); } catch (err) {}
     document.getElementById('user-submit-form').reset(); closeSubmitModal(); updateAllViews();
@@ -1669,11 +1806,16 @@ async function handleAdminLogin(e) {
         if (staffRole === 'mod') {
             const mod = (appStaffMeta.moderators || []).find(m => (m.email || '').toLowerCase() === authSession.email);
             if (mod && mod.active === false) { authSession = null; showAdminLoginError('حساب المشرف موقوف من المالك'); return; }
-            if (mod) { authSession.name = mod.name; authSession.perms = mod.perms || authSession.perms; }
+            if (mod) {
+                authSession.name = mod.name;
+                authSession.perms = mod.perms || authSession.perms;
+                if (mod.uid !== uid) { mod.uid = uid; pushStaffMetaToCloud(); }
+            }
         }
         document.getElementById('admin-pin-input').value = ''; hideAdminLoginError(); closeAdminLoginModal();
         document.getElementById('admin-dashboard-panel').classList.remove('hidden');
         applyStaffPermissionsUI(); logStaffActivity('سجّل الدخول إلى لوحة الإدارة');
+        await pullPrivateUserChats();
         switchTab('profile', 3); updateAllViews();
         showToast(isOwner() ? 'أهلاً بك يا مالك المنصة 👑' : `مرحباً بك كمشرف: ${authSession.name} 🛡️`);
     } catch (err) {
@@ -1775,8 +1917,37 @@ async function addNewModerator() {
     await pushStaffMetaToCloud();
     showToast(`تمت إضافة المشرف "${name}" وحفظه بالقائمة ✓`);
 }
-async function toggleModeratorActive(id) { const m = (appStaffMeta.moderators || []).find(x => x.id === id); if (!m) return; m.active = m.active === false ? true : false; await pushStaffMetaToCloud(); renderOwnerManagementPanel(); }
-async function deleteModerator(id) { appStaffMeta.moderators = (appStaffMeta.moderators || []).filter(x => x.id !== id); await pushStaffMetaToCloud(); renderOwnerManagementPanel(); }
+async function syncModeratorStaffNode(uid, isActive) {
+    if (!uid || !isOwner() || !(await ensureFreshToken())) return;
+    try {
+        if (isActive) {
+            await fetch(`${FIREBASE_DB_URL}/salkhad_v4/staff/${encodeURIComponent(uid)}.json${authQuery()}`, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify('mod')
+            });
+            appStaffUids[uid] = 'mod';
+        } else {
+            await fetch(`${FIREBASE_DB_URL}/salkhad_v4/staff/${encodeURIComponent(uid)}.json${authQuery()}`, { method: 'DELETE' });
+            delete appStaffUids[uid];
+        }
+    } catch (e) {}
+}
+async function toggleModeratorActive(id) {
+    const m = (appStaffMeta.moderators || []).find(x => x.id === id);
+    if (!m) return;
+    m.active = m.active === false ? true : false;
+    if (m.uid) await syncModeratorStaffNode(m.uid, m.active !== false);
+    await pushStaffMetaToCloud();
+    renderOwnerManagementPanel();
+    showToast(m.active !== false ? `تم تفعيل المشرف "${m.name}" ✓` : `تم إيقاف صلاحيات "${m.name}" فوراً ✓`);
+}
+async function deleteModerator(id) {
+    const m = (appStaffMeta.moderators || []).find(x => x.id === id);
+    if (m && m.uid) await syncModeratorStaffNode(m.uid, false);
+    appStaffMeta.moderators = (appStaffMeta.moderators || []).filter(x => x.id !== id);
+    await pushStaffMetaToCloud();
+    renderOwnerManagementPanel();
+    showToast('تم حذف المشرف وسحب صلاحياته ✓');
+}
 
 function renderOwnerManagementPanel() {
     const list = document.getElementById('owner-moderators-list'), cnt = document.getElementById('owner-mods-count'), logEl = document.getElementById('owner-activity-log'), mods = appStaffMeta.moderators || [];
@@ -1805,7 +1976,7 @@ function renderAdminLists() {
 async function adminApprovePending(fbKey, alsoTelegram = false) {
     const t = appPendingItems.find(i => i._fbKey === fbKey); if (!t) return;
     lastPublicWriteTs = Date.now();
-    const newItem = { id: t.id || ('item-' + Date.now()), ts: t.ts || Date.now(), category: t.category || 'directory', tag: t.tag || 'خدمات عامة', title: t.title, price: t.price || '', sold: false, location: t.location || 'صلخد', phone: t.phone || 'غير محدد', desc: t.desc || '', imageUrl: getItemImages(t)[0] || '', images: getItemImages(t), status: 'approved', author: t.author || 'مواطن', authorId: t.authorId || '', rating: 5.0, votes: 1, createdAt: 'تمت الموافقة الآن' };
+    const newItem = { id: t.id || ('item-' + Date.now()), ts: t.ts || Date.now(), category: t.category || 'directory', tag: t.tag || 'خدمات عامة', title: t.title, price: t.price || '', sold: false, location: t.location || 'صلخد', phone: t.phone || 'غير محدد', desc: t.desc || '', imageUrl: getItemImages(t)[0] || '', images: getItemImages(t), status: 'approved', author: t.author || 'صاحب الإعلان', authorId: t.authorId || '', authorAnonUid: t.authorAnonUid || '', rating: 5.0, votes: 1, createdAt: 'تمت الموافقة الآن' };
     appItems.unshift(newItem);
     safeSetLocal('salkhad_v4_items', appItems);
     const saved = await pushPublicDataToCloud();
@@ -1817,8 +1988,11 @@ async function adminApprovePending(fbKey, alsoTelegram = false) {
     }
     appPendingItems = appPendingItems.filter(i => i._fbKey !== fbKey);
     try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending/${encodeURIComponent(fbKey)}.json${authQuery()}`, { method: 'DELETE' }); } catch (e) {}
-    const supportMsg = { id: 'msg-approve-' + Date.now(), ts: Date.now(), fromUserId: 'support-team', fromName: 'فريق دعم صلخد الذكي', toUserId: t.authorId || '', toName: t.author || 'مواطن', subject: `إخطار بالموافقة على منشورك: ${t.title}`, body: `مرحباً ${t.author || ''}، تمت الموافقة على منشورك (${t.title}) وأصبح الآن منشوراً لجميع أهالي صلخد. نتمنى لك كل التوفيق!`, time: 'الآن' };
-    try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/messages.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(supportMsg) }); } catch (e) {}
+    const targetMailboxUid = t.authorAnonUid || '';
+    if (targetMailboxUid) {
+        const supportMsg = { id: 'msg-approve-' + Date.now(), ts: Date.now(), fromUid: authSession.uid, fromUserId: authSession.uid, fromName: 'إدارة صلخد الذكي', viaAdmin: true, toUserId: targetMailboxUid, toName: t.author || 'مستخدم', subject: `إخطار بالموافقة على منشورك: ${t.title}`, body: `مرحباً ${t.author || ''}، تمت الموافقة على منشورك (${t.title}) وأصبح الآن منشوراً لجميع أهالي صلخد. نتمنى لك كل التوفيق!`, time: 'الآن' };
+        try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/user_chats/${encodeURIComponent(targetMailboxUid)}.json${authQuery()}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(supportMsg) }); } catch (e) {}
+    }
     logStaffActivity(`وافق على نشر: ${t.title}`);
     updateAllViews();
     triggerDevicePushNotification(`إضافة جديدة: ${t.tag}`, `تم نشر "${t.title}" في صلخد الذكي.`);
@@ -2083,9 +2257,9 @@ function initApp() {
         window.addEventListener('online', () => { if (devicePushEnabled) initFcmBackgroundPush(); });
     }
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
-    setInterval(() => pullPublicFromCloud(true), 6000);
+    setInterval(() => { if (!document.hidden) pullPublicFromCloud(true); }, 60000);
     setTimeout(() => { if (currentUser && currentUser.name && currentUser.name !== 'زائر جديد') syncUserProfileToCloud(); else maybeOpenWelcomeRegisterModal(); }, 3500);
-    const CURRENT_APP_VER = '7.9.1';
+    const CURRENT_APP_VER = '8.0';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});
@@ -2130,6 +2304,7 @@ document.addEventListener('click', (e) => {
     if (act === 'del-post-staff') { confirmAndDeletePost(id, true); return; }
     if (act === 'del-post-user') { confirmAndDeletePost(id, false); return; }
     if (act === 'del-my-pending') { deleteMyPendingPost(id); return; }
+    if (act === 'filter-tag') { openSectionModal(btn.dataset.section || currentModalSection, btn.dataset.tag || 'الكل'); return; }
     if (act === 'filter-hood') { setModalHoodFilter(btn.dataset.hood || 'الكل'); return; }
     if (act === 'toggle-sold-staff') { toggleItemSoldStaff(id); return; }
     if (act === 'mark-sold-user') { markItemSoldByUser(id); return; }
@@ -2168,5 +2343,5 @@ document.addEventListener('click', (e) => {
     if (act === 'report') openReportModal(item.id, item.title || '');
     else if (act === 'wa') openWhatsAppChat(item.phone, item.title || '');
     else if (act === 'call') copyPhoneNumber(item.phone, item.title || '');
-    else if (act === 'dm-item') openDirectMessageModal(item.authorId || '', item.author || 'صاحب الإعلان', item.title || '');
+    else if (act === 'dm-item') openDirectMessageModal(item.authorAnonUid || item.authorId || '', item.author || 'صاحب الإعلان', item.title || '');
 });

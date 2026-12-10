@@ -284,12 +284,16 @@ async function adminPostItemToTelegram(itemId) {
     if (!item || !isStaff()) return;
     showToast('جاري النشر على قناة تليغرام...');
     const tgBody = (item.price ? `💰 السعر: ${item.price}\n` : '') + (item.desc || '');
+    const deepLink = `https://salkhad-smart.github.io/?cat=${encodeURIComponent(item.category || 'directory')}&item=${encodeURIComponent(item.id)}`;
     const ok = await postToTelegramChannel({
         mode: 'item',
         tag: item.tag,
         title: item.title,
         body: tgBody,
+        author: item.author || '',
+        phone: (item.phone && item.phone !== 'غير محدد') ? item.phone : '',
         location: item.location,
+        deepLink,
         images: getItemImages(item)
     });
     if (ok) {
@@ -429,6 +433,37 @@ let currentUser = null, authSession = null, anonSession = null, devicePushEnable
 let currentModalSection = 'directory', currentModalFilter = 'الكل', currentModalHood = 'الكل', lastSeenNotifId = '', uniqueVisitorsCount = 1;
 let pendingActionAfterRegister = null;
 let activeChatPartner = null;
+let pendingDeepLink = (() => {
+    try {
+        const sp = new URLSearchParams(window.location.search || '');
+        const item = (sp.get('item') || '').trim();
+        const cat = (sp.get('cat') || '').trim();
+        return (item || cat) ? { item, cat } : null;
+    } catch (e) { return null; }
+})();
+
+function tryHandlePendingDeepLink() {
+    if (!pendingDeepLink) return;
+    const { item, cat } = pendingDeepLink;
+    if (item) {
+        const found = appItems.find(i => i && (i.id === item || safeId(i.id) === safeId(item)));
+        if (!found) return;
+        pendingDeepLink = null;
+        openSectionModal(found.category || cat || 'directory', 'الكل');
+        setTimeout(() => {
+            const card = document.querySelector(`[data-item-card="${safeId(found.id)}"]`);
+            if (card) {
+                if (card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                card.classList.add('ring-2', 'ring-emerald-400', 'ring-offset-2');
+                setTimeout(() => card.classList.remove('ring-2', 'ring-emerald-400', 'ring-offset-2'), 3500);
+            }
+        }, 180);
+    } else if (cat) {
+        pendingDeepLink = null;
+        openSectionModal(cat, 'الكل');
+    }
+    try { if (window.history && window.history.replaceState) window.history.replaceState(null, '', window.location.pathname); } catch (e) {}
+}
 
 function safeGet(k, fb) { try { const r = localStorage.getItem(k); return r ? JSON.parse(r) : fb; } catch (e) { return fb; } }
 function safeSetLocal(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -736,9 +771,10 @@ function playStrongAlertFeedback(isEmergency = false) {
 function showLivePushBanner() {}
 function dismissLivePushBanner() {}
 
-async function showRealOSNotification(title, body, isEmergency = false) {
+async function showRealOSNotification(title, body, isEmergency = false, imageUrl = '') {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const opts = { body, icon: './icon-192.png', badge: './icon-192.png', dir: 'rtl', lang: 'ar', vibrate: isEmergency ? [250, 100, 250] : [180, 80, 180], tag: 'salkhad-' + Date.now(), renotify: true };
+    if (imageUrl) opts.image = imageUrl;
     try {
         if ('serviceWorker' in navigator) {
             const reg = await navigator.serviceWorker.ready;
@@ -757,7 +793,7 @@ function triggerDevicePushNotification(title, body, isEmergency = false, imageUr
     renderNotifications();
     if (devicePushEnabled) {
         playStrongAlertFeedback(isEmergency); showLivePushBanner(title, body);
-        showRealOSNotification(title, body, isEmergency);
+        showRealOSNotification(title, body, isEmergency, n.imageUrl);
     }
 }
 
@@ -850,7 +886,7 @@ function shareItemToWhatsApp(itemId) {
 التفاصيل: ${item.desc}
 
 عبر صلخد الذكي:
-https://salkhad-smart.github.io`, 'تم نسخ الإعلان للمشاركة على واتساب ✓');
+https://salkhad-smart.github.io/?cat=${encodeURIComponent(item.category || 'directory')}&item=${encodeURIComponent(item.id)}`, 'تم نسخ الإعلان للمشاركة على واتساب ✓');
 }
 function toggleFavorite(itemId) {
     userFavorites = userFavorites.includes(itemId) ? userFavorites.filter(id => id !== itemId) : [itemId, ...userFavorites];
@@ -920,7 +956,7 @@ function updateAllViews() {
     if (isStaff() && totalAlerts > 0) { navBadge.innerText = totalAlerts; navBadge.classList.remove('hidden'); headDot.classList.remove('hidden'); }
     else { navBadge.classList.add('hidden'); headDot.classList.add('hidden'); }
 
-    renderPulseAndDailyViews(); renderUserProfileCard(); renderUserMessages(); renderUserSubmissions(); renderNotifications(); renderEmergencyViews();
+    renderPulseAndDailyViews(); renderUserProfileCard(); renderUserMessages(); renderUserSubmissions(); renderNotifications(); renderEmergencyViews(); tryHandlePendingDeepLink();
     if (isStaff()) { renderAdminLists(); if (isOwner()) renderOwnerManagementPanel(); }
 }
 
@@ -1060,7 +1096,7 @@ function buildItemCardHTML(item) {
     const contactActionsHtml = sold
         ? `<span class="text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2.5 py-1.5 rounded-xl flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">sell</span><span>تم البيع — التواصل مغلق</span></span>`
         : `${hasPhone && isMobilePhone ? `<button data-act="wa" data-id="${sid}" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">chat</span><span>واتساب</span></button>` : ''}${hasPhone ? `<button data-act="call" data-id="${sid}" class="bg-deep-forest text-emerald-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">call</span><span>${esc(item.phone)}</span></button>` : ''}<button data-act="dm-item" data-id="${sid}" class="bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">mail</span><span>رسالة</span></button>`;
-    return `<div class="emerald-card p-4 rounded-2xl ${sold ? 'opacity-80 border-rose-500/30' : ''}"><div class="flex justify-between items-start gap-2 mb-1.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full">${esc(item.tag)}</span>${soldBadgeHtml}${priceBadgeHtml}<button data-act="upvote" data-id="${sid}" class="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">⭐ ${esc(item.rating || 4.9)} (${esc(item.votes || 5)})</button></div><div class="flex items-center gap-0.5"><button data-act="fav" data-id="${sid}" class="p-1 rounded-lg ${isFav ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'}"><span class="material-symbols-outlined text-[18px] ${isFav ? 'icon-filled' : ''}">favorite</span></button><button data-act="share" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-emerald-500"><span class="material-symbols-outlined text-[18px]">share</span></button><button data-act="report" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-error" title="إبلاغ"><span class="material-symbols-outlined text-[17px]">flag</span></button></div></div>${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-44")}<h4 class="font-extrabold text-sm mb-1 ${sold ? 'line-through text-slate-500' : ''}">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2.5">${esc(item.desc)}</p><div class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-emerald-500">location_on</span><span>${esc(item.location)}${item.author && item.author !== 'مواطن' && item.author !== 'زائر جديد' ? ' • <strong>' + esc(item.author) + '</strong>' : ''}</span></div><div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-500/15">${contactActionsHtml}${soldActionHtml}${deleteBtnHtml}</div></div>`;
+    return `<div data-item-card="${sid}" class="emerald-card p-4 rounded-2xl ${sold ? 'opacity-80 border-rose-500/30' : ''}"><div class="flex justify-between items-start gap-2 mb-1.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full">${esc(item.tag)}</span>${soldBadgeHtml}${priceBadgeHtml}<button data-act="upvote" data-id="${sid}" class="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">⭐ ${esc(item.rating || 4.9)} (${esc(item.votes || 5)})</button></div><div class="flex items-center gap-0.5"><button data-act="fav" data-id="${sid}" class="p-1 rounded-lg ${isFav ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'}"><span class="material-symbols-outlined text-[18px] ${isFav ? 'icon-filled' : ''}">favorite</span></button><button data-act="share" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-emerald-500"><span class="material-symbols-outlined text-[18px]">share</span></button><button data-act="report" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-error" title="إبلاغ"><span class="material-symbols-outlined text-[17px]">flag</span></button></div></div>${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-44")}<h4 class="font-extrabold text-sm mb-1 ${sold ? 'line-through text-slate-500' : ''}">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2.5">${esc(item.desc)}</p><div class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-emerald-500">location_on</span><span>${esc(item.location)}${item.author && item.author !== 'مواطن' && item.author !== 'زائر جديد' ? ' • <strong>' + esc(item.author) + '</strong>' : ''}</span></div><div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-500/15">${contactActionsHtml}${soldActionHtml}${deleteBtnHtml}</div></div>`;
 }
 
 function renderHoodFilterPills() {
@@ -1995,10 +2031,11 @@ async function adminApprovePending(fbKey, alsoTelegram = false) {
     }
     logStaffActivity(`وافق على نشر: ${t.title}`);
     updateAllViews();
-    triggerDevicePushNotification(`إضافة جديدة: ${t.tag}`, `تم نشر "${t.title}" في صلخد الذكي.`);
+    triggerDevicePushNotification(`إضافة جديدة: ${t.tag}`, `تم نشر "${t.title}" في صلخد الذكي.`, false, newItem.imageUrl || '');
     if (alsoTelegram) {
         const tgBody = (newItem.price ? `💰 السعر: ${newItem.price}\n` : '') + (newItem.desc || '');
-        const tgOk = await postToTelegramChannel({ mode: 'item', tag: newItem.tag, title: newItem.title, body: tgBody, location: newItem.location, images: getItemImages(newItem) });
+        const deepLink = `https://salkhad-smart.github.io/?cat=${encodeURIComponent(newItem.category || 'directory')}&item=${encodeURIComponent(newItem.id)}`;
+        const tgOk = await postToTelegramChannel({ mode: 'item', tag: newItem.tag, title: newItem.title, body: tgBody, author: newItem.author || '', phone: (newItem.phone && newItem.phone !== 'غير محدد') ? newItem.phone : '', location: newItem.location, deepLink, images: getItemImages(newItem) });
         if (tgOk) showToast('تم النشر بالتطبيق وعلى قناة تليغرام ✈️');
     }
 }
@@ -2259,7 +2296,7 @@ function initApp() {
     updatePushToggleUI(); updateAllViews(); fetchRealSalkhadWeather(false); registerUniqueDailyVisit(); pullPublicFromCloud(true);
     setInterval(() => { if (!document.hidden) pullPublicFromCloud(true); }, 60000);
     setTimeout(() => { if (currentUser && currentUser.name && currentUser.name !== 'زائر جديد') syncUserProfileToCloud(); else maybeOpenWelcomeRegisterModal(); }, 3500);
-    const CURRENT_APP_VER = '8.0';
+    const CURRENT_APP_VER = '8.0.2';
     if (localStorage.getItem('salkhad_app_ver') !== CURRENT_APP_VER) {
         localStorage.setItem('salkhad_app_ver', CURRENT_APP_VER);
         if ('caches' in window) caches.keys().then(ks => ks.forEach(k => { if (!k.includes(CURRENT_APP_VER)) caches.delete(k); })).catch(() => {});

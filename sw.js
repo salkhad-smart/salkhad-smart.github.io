@@ -1,8 +1,8 @@
-const CACHE_NAME = 'salkhad-smart-v8.0.6-secure';
+const CACHE_NAME = 'salkhad-smart-v8.0.7-secure';
 const FONT_CACHE = 'salkhad-fonts-v1';
 const FIREBASE_DB_URL = 'https://salkhad-smart-default-rtdb.firebaseio.com';
 const VAPID_PUBLIC_KEY = 'BMAARWfjgneNKBFExuCRPCh7EUylGllg3GwF1Z4mXUZ7GOOGzAfIvD4AMMkaL6UPJrNAEmuoHcLBenom7fp37E4';
-const ASSETS = ['./', './index.html', './styles.css?v=7.1', './app.js?v=8.0.6', './manifest.json', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png', './apple-touch-icon.png'];
+const ASSETS = ['./', './index.html', './styles.css?v=7.1', './app.js?v=8.0.7', './manifest.json', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png', './apple-touch-icon.png'];
 
 function urlBase64ToUint8ArraySW(base64String) {
   const padding = '='.repeat((4 - base64String.length % 4) % 4);
@@ -43,27 +43,31 @@ self.addEventListener('fetch', (e) => {
 });
 
 self.addEventListener('push', (e) => {
-  let data = { title: 'صلخد الذكي', body: 'لديك تنبيه جديد', isEmergency: false };
+  let data = { title: 'صلخد الذكي', body: 'لديك تنبيه جديد', isEmergency: false, imageUrl: '', url: './' };
   try {
     if (e.data) data = Object.assign(data, e.data.json());
   } catch (err) {
     if (e.data) data.body = e.data.text();
   }
-  e.waitUntil(
-    self.registration.showNotification(data.title || 'صلخد الذكي', {
-      body: data.body || '',
-      icon: './icon-192.png',
-      badge: './icon-192.png',
-      dir: 'rtl',
-      lang: 'ar',
-      silent: false,
-      requireInteraction: Boolean(data.isEmergency),
-      timestamp: Date.now(),
-      vibrate: data.isEmergency ? [300, 100, 300, 100, 300] : [200, 80, 200],
-      tag: 'salkhad-push-' + Date.now(),
-      renotify: true
-    })
-  );
+  const targetUrl = (typeof data.url === 'string' && (data.url.startsWith('https://salkhad-smart.github.io/') || data.url.startsWith('./'))) ? data.url : './';
+  const opts = {
+    body: data.body || '',
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    dir: 'rtl',
+    lang: 'ar',
+    silent: false,
+    requireInteraction: Boolean(data.isEmergency),
+    timestamp: Date.now(),
+    vibrate: data.isEmergency ? [300, 100, 300, 100, 300] : [200, 80, 200],
+    tag: 'salkhad-push-' + Date.now(),
+    renotify: true,
+    data: { url: targetUrl }
+  };
+  if (typeof data.imageUrl === 'string' && data.imageUrl.startsWith('https://')) {
+    opts.image = data.imageUrl;
+  }
+  e.waitUntil(self.registration.showNotification(data.title || 'صلخد الذكي', opts));
 });
 
 self.addEventListener('pushsubscriptionchange', (e) => {
@@ -88,8 +92,17 @@ self.addEventListener('pushsubscriptionchange', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
-    for (const c of list) { if (c.url.includes('salkhad-smart') && 'focus' in c) return c.focus(); }
-    if (clients.openWindow) return clients.openWindow('./');
-  }));
+  const targetUrl = (e.notification.data && e.notification.data.url) ? e.notification.data.url : './';
+  e.waitUntil((async () => {
+    const list = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of list) {
+      if (c.url.includes('salkhad-smart') && 'focus' in c) {
+        try {
+          if ('navigate' in c && targetUrl && targetUrl !== './') await c.navigate(targetUrl);
+        } catch (err) {}
+        return c.focus();
+      }
+    }
+    if (clients.openWindow) return clients.openWindow(targetUrl || './');
+  })());
 });

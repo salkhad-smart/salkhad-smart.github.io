@@ -353,7 +353,7 @@ async function refreshAndTestMyPush() {
     showToast(sub ? 'تم تنشيط اشتراك جهازك وإرسال إشعار تجريبي خاص بك ✓' : 'تم إرسال إشعار محلي — تأكد من إلغاء تقييد البطارية للتطبيق', sub ? 'success' : 'warning');
 }
 
-async function sendBackgroundPushViaWorker(title, body, isEmergency = false) {
+async function sendBackgroundPushViaWorker(title, body, isEmergency = false, imageUrl = '', url = '') {
     if (!isStaff() || !(await ensureFreshToken())) return { ok: false, sent: 0, total: 0 };
     const BATCH_LIMIT = 35;
     let offset = 0, totalSent = 0, totalCleaned = 0, totalSubs = 0, anyOk = false;
@@ -368,6 +368,8 @@ async function sendBackgroundPushViaWorker(title, body, isEmergency = false) {
                     title,
                     body,
                     isEmergency,
+                    imageUrl: safeImgUrl(imageUrl),
+                    url: url || './',
                     offset,
                     limit: BATCH_LIMIT
                 })
@@ -786,14 +788,22 @@ async function showRealOSNotification(title, body, isEmergency = false, imageUrl
     }
 }
 
-function triggerDevicePushNotification(title, body, isEmergency = false, imageUrl = '') {
-    const n = { id: 'notif-' + Date.now(), ts: Date.now(), type: isEmergency ? 'emergency' : 'service', title, time: new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' }), body, imageUrl: safeImgUrl(imageUrl), read: false };
+function triggerDevicePushNotification(title, body, isEmergency = false, imageUrl = '', url = '', sendToAllBackground = true) {
+    const cleanImg = safeImgUrl(imageUrl);
+    const n = { id: 'notif-' + Date.now(), ts: Date.now(), type: isEmergency ? 'emergency' : 'service', title, time: new Date().toLocaleTimeString('ar-SY', { hour: '2-digit', minute: '2-digit' }), body, imageUrl: cleanImg, url: url || '', read: false };
     lastSeenNotifId = n.id; appNotifications.unshift(n); safeSetLocal('salkhad_v4_notifs', appNotifications);
-    if (isStaff()) pushPublicDataToCloud();
+    if (isStaff()) {
+        pushPublicDataToCloud();
+        if (sendToAllBackground) {
+            sendBackgroundPushViaWorker(title, body, isEmergency, cleanImg, url || './').catch(() => {});
+        }
+    }
     renderNotifications();
     if (devicePushEnabled) {
         playStrongAlertFeedback(isEmergency); showLivePushBanner(title, body);
-        showRealOSNotification(title, body, isEmergency, n.imageUrl);
+        if (!(isStaff() && sendToAllBackground)) {
+            showRealOSNotification(title, body, isEmergency, cleanImg);
+        }
     }
 }
 
@@ -1784,7 +1794,8 @@ async function handleUserSubmission(e) {
         appItems.unshift(newItem);
         safeSetLocal('salkhad_v4_items', appItems); await pushPublicDataToCloud(); logStaffActivity(`نشر خدمة مباشرة: ${title}`);
         document.getElementById('user-submit-form').reset(); closeSubmitModal(); updateAllViews();
-        triggerDevicePushNotification(`إضافة جديدة: ${tag}`, `تم نشر "${title}" في صلخد الذكي.`, false, newItem.imageUrl || '');
+        const directDeepLink = `https://salkhad-smart.github.io/?cat=${encodeURIComponent(newItem.category || 'directory')}&item=${encodeURIComponent(newItem.id)}`;
+        triggerDevicePushNotification(`إضافة جديدة: ${tag}`, `تم نشر "${title}" في صلخد الذكي.`, false, newItem.imageUrl || '', directDeepLink, true);
         showToast('تم النشر مباشرة مع إرسال التنبيه ✓'); return;
     }
     const anonForSub = await ensureAnonSession();
@@ -2073,7 +2084,8 @@ async function adminApprovePending(fbKey, alsoTelegram = false) {
     }
     logStaffActivity(`وافق على نشر: ${t.title}`);
     updateAllViews();
-    triggerDevicePushNotification(`إضافة جديدة: ${t.tag}`, `تم نشر "${t.title}" في صلخد الذكي.`, false, newItem.imageUrl || '');
+    const apprDeepLink = `https://salkhad-smart.github.io/?cat=${encodeURIComponent(newItem.category || 'directory')}&item=${encodeURIComponent(newItem.id)}`;
+    triggerDevicePushNotification(`إضافة جديدة: ${t.tag}`, `تم نشر "${t.title}" في صلخد الذكي.`, false, newItem.imageUrl || '', apprDeepLink, true);
     if (alsoTelegram) {
         const tgBody = (newItem.price ? `💰 السعر: ${newItem.price}\n` : '') + (newItem.desc || '');
         const deepLink = `https://salkhad-smart.github.io/?cat=${encodeURIComponent(newItem.category || 'directory')}&item=${encodeURIComponent(newItem.id)}`;
@@ -2147,12 +2159,12 @@ async function sendAdminBroadcast() {
         }
         if (btn) { btn.disabled = false; btn.innerText = origTxt; }
     }
-    triggerDevicePushNotification(title, body, isEmergency, imageUrl);
+    triggerDevicePushNotification(title, body, isEmergency, imageUrl, './', false);
     document.getElementById('broadcast-title').value = ''; document.getElementById('broadcast-body').value = '';
     clearBroadcastImage();
     logStaffActivity(`بث إشعاراً عاماً: ${title}`);
     if (isStaff() && (await ensureFreshToken())) {
-        const pushRes = await sendBackgroundPushViaWorker(title, body, isEmergency);
+        const pushRes = await sendBackgroundPushViaWorker(title, body, isEmergency, imageUrl, './');
         if (pushRes.ok) {
             showToast(`تم البث بالخلفية بنجاح إلى ${pushRes.sent} جهاز 🔔`);
         } else {

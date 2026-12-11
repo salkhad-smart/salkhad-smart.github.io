@@ -1040,13 +1040,64 @@ function formatArabicRelativeTime(ts, fallback = 'اليوم') {
     return new Date(ts).toLocaleDateString('ar-SY', { month: 'short', day: 'numeric' });
 }
 
+function resolveNotificationTarget(n) {
+    if (!n) return null;
+    if (typeof n.url === 'string' && n.url.includes('item=')) {
+        try {
+            const u = new URL(n.url, 'https://salkhad-smart.github.io/');
+            const itemId = u.searchParams.get('item');
+            const cat = u.searchParams.get('cat') || 'directory';
+            if (itemId) {
+                const found = appItems.find(i => i && (i.id === itemId || safeId(i.id) === safeId(itemId)));
+                if (found) return { kind: 'item', item: found, cat: found.category || cat, label: 'عرض الخدمة في التطبيق' };
+            }
+        } catch (e) {}
+    }
+    if (typeof n.body === 'string') {
+        const m = n.body.match(/"([^"]+)"/);
+        if (m && m[1]) {
+            const qTitle = m[1].trim();
+            const found = appItems.find(i => i && i.title && i.title.trim() === qTitle);
+            if (found) return { kind: 'item', item: found, cat: found.category || 'directory', label: 'عرض الخدمة في التطبيق' };
+        }
+    }
+    if (typeof n.title === 'string' && n.title.includes('الخدمات اليومية')) {
+        return { kind: 'daily', label: 'عرض الخدمات اليومية' };
+    }
+    if (typeof n.title === 'string' && n.title.includes('طوارئ')) {
+        return { kind: 'emergency', label: 'عرض أرقام الطوارئ' };
+    }
+    return null;
+}
+
+function openNotificationTarget(notifId) {
+    const n = appNotifications.find(x => safeId(x.id) === notifId || x.id === notifId);
+    if (!n) return;
+    if (n.id && !readNotifIds.includes(n.id)) {
+        readNotifIds.push(n.id);
+        safeSetLocal('salkhad_read_notif_ids', readNotifIds);
+        n.read = true;
+        renderNotifications();
+    }
+    const target = resolveNotificationTarget(n);
+    if (!target) { showToast('هذه الخدمة لم تعد متوفرة حالياً', 'warning'); return; }
+    if (target.kind === 'daily') { openDailyPricesModal(); return; }
+    if (target.kind === 'emergency') { openEmergencyModal(); return; }
+    if (target.kind === 'item' && target.item) {
+        pendingDeepLink = { item: target.item.id, cat: target.cat };
+        tryHandlePendingDeepLink();
+    }
+}
+
 function renderNotifications() {
     const list = document.getElementById('notifications-list'), dot = document.getElementById('nav-notif-dot');
     if (dot) dot.style.display = appNotifications.some(n => !n.read) ? 'block' : 'none';
     const canDel = isStaff() && (isOwner() || Boolean(authSession?.perms?.broadcast));
     list.innerHTML = !appNotifications.length ? `<p class="text-xs text-slate-400 text-center py-6">لا توجد إشعارات حالياً.</p>` : appNotifications.map(n => {
         const displayTime = n.ts ? formatArabicRelativeTime(n.ts, n.time) : (n.time || 'اليوم');
-        return `<div class="emerald-card border-r-4 ${n.type === 'emergency' ? 'border-r-error' : 'border-r-emerald-500'} rounded-2xl p-4"><div class="flex justify-between items-center gap-2 mb-1"><span class="font-extrabold text-xs ${n.type === 'emergency' ? 'text-error' : 'text-emerald-700 dark:text-emerald-300'}">${esc(n.title)}</span><div class="flex items-center gap-1.5 shrink-0"><span class="text-[10px] text-slate-400">${esc(displayTime)}</span>${canDel ? `<button data-act="del-notif" data-id="${safeId(n.id)}" class="p-1 rounded-lg bg-red-500/15 text-error" title="حذف الإشعار"><span class="material-symbols-outlined text-[15px]">delete</span></button>` : ''}</div></div>${safeImgUrl(n.imageUrl) ? `<img src="${safeImgUrl(n.imageUrl)}" alt="${esc(n.title)}" loading="lazy" data-act="zoom-img" data-url="${safeImgUrl(n.imageUrl)}" class="w-full h-44 object-cover rounded-xl my-2 cursor-pointer border border-emerald-500/20"/>` : ''}<p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(n.body)}</p></div>`;
+        const target = resolveNotificationTarget(n);
+        const jumpBtn = target ? `<div class="mt-2.5 pt-2 border-t border-emerald-500/15 flex justify-end"><button data-act="open-notif-target" data-id="${safeId(n.id)}" class="bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 px-3 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1.5"><span class="material-symbols-outlined text-[15px]">open_in_new</span><span>${esc(target.label)}</span></button></div>` : '';
+        return `<div class="emerald-card border-r-4 ${n.type === 'emergency' ? 'border-r-error' : 'border-r-emerald-500'} rounded-2xl p-4"><div class="flex justify-between items-center gap-2 mb-1"><span class="font-extrabold text-xs ${n.type === 'emergency' ? 'text-error' : 'text-emerald-700 dark:text-emerald-300'}">${esc(n.title)}</span><div class="flex items-center gap-1.5 shrink-0"><span class="text-[10px] text-slate-400">${esc(displayTime)}</span>${canDel ? `<button data-act="del-notif" data-id="${safeId(n.id)}" class="p-1 rounded-lg bg-red-500/15 text-error" title="حذف الإشعار"><span class="material-symbols-outlined text-[15px]">delete</span></button>` : ''}</div></div>${safeImgUrl(n.imageUrl) ? `<img src="${safeImgUrl(n.imageUrl)}" alt="${esc(n.title)}" loading="lazy" data-act="zoom-img" data-url="${safeImgUrl(n.imageUrl)}" class="w-full h-44 object-cover rounded-xl my-2 cursor-pointer border border-emerald-500/20"/>` : ''}<p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">${esc(n.body)}</p>${jumpBtn}</div>`;
     }).join('');
 }
 async function deleteNotificationItem(id) {
@@ -2389,6 +2440,7 @@ document.addEventListener('click', (e) => {
     if (act === 'rm-sub-img') { removeSubImageAt(Number(btn.dataset.idx || 0)); return; }
     if (act === 'zoom-img') { const list = (btn.dataset.imgs || '').split('|').filter(Boolean); openImageLightbox(btn.dataset.url || '', list, Number(btn.dataset.idx || 0)); return; }
     if (act === 'del-notif') { deleteNotificationItem(id); return; }
+    if (act === 'open-notif-target') { openNotificationTarget(id); return; }
     if (act === 'upvote') { upvoteItemRating(id); return; }
     if (act === 'fav') { toggleFavorite(id); return; }
     if (act === 'share') { shareItemToWhatsApp(id); return; }

@@ -424,7 +424,7 @@ const DEFAULT_NOTIFICATIONS = [
     { id: 'notif-1', type: 'service', title: 'أهلاً بك في صلخد الذكي 🌿', time: 'اليوم', body: 'دليلك اليومي للخدمات، الصيدليات المناوبة، المواصلات، وعروض أهالي المدينة.', read: false }
 ];
 
-let appItems = [], appPendingItems = [], appReports = [], appNotifications = [], appEmergencyContacts = [], appMessages = [];
+let appItems = [], appPendingItems = [], appReports = [], appNotifications = [], appEmergencyContacts = [], appMessages = [], appPhonebook = [];
 let appRegisteredUsers = [];
 let appPushSubsCount = 0;
 let appCityPulse = { ...DEFAULT_PULSE };
@@ -671,6 +671,14 @@ async function pullPublicFromCloud(silent = false) {
         }
         const statsRes = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/stats/uniqueVisitors.json`);
         if (statsRes.ok) { const v = await statsRes.json(); if (typeof v === 'number' && v >= 1) { uniqueVisitorsCount = Math.max(uniqueVisitorsCount, v); renderVisitorBadge(); } }
+        try {
+            const pbRes = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/public_phonebook.json`);
+            if (pbRes.ok) {
+                const pbObj = await pbRes.json();
+                appPhonebook = pbObj ? Object.entries(pbObj).filter(([, v]) => v && v.name && v.contact).map(([k, v]) => ({ ...v, _pbKey: k })).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar')) : [];
+                safeSetLocal('salkhad_v4_phonebook', appPhonebook);
+            }
+        } catch (pbErr) {}
         await pullPrivateUserChats();
         if (isStaff()) await pullPrivateStaffData();
         updateAllViews();
@@ -968,7 +976,8 @@ function updateAllViews() {
     if (isStaff() && totalAlerts > 0) { navBadge.innerText = totalAlerts; navBadge.classList.remove('hidden'); headDot.classList.remove('hidden'); }
     else { navBadge.classList.add('hidden'); headDot.classList.add('hidden'); }
 
-    renderPulseAndDailyViews(); renderUserProfileCard(); renderUserMessages(); renderUserSubmissions(); renderNotifications(); renderEmergencyViews(); tryHandlePendingDeepLink();
+    const pbBadge = document.getElementById('badge-count-phonebook'); if (pbBadge) pbBadge.innerText = appPhonebook.length ? `${appPhonebook.length} رقم` : 'اختياري';
+    renderHomeLatestStrip(); renderPulseAndDailyViews(); renderUserProfileCard(); renderUserMessages(); renderUserSubmissions(); renderNotifications(); renderEmergencyViews(); tryHandlePendingDeepLink();
     if (isStaff()) { renderAdminLists(); if (isOwner()) renderOwnerManagementPanel(); }
 }
 
@@ -1137,6 +1146,38 @@ function isItemSold(item) {
     return Boolean(item && (item.sold === true || mySoldItemIds.includes(item.id)));
 }
 
+const NO_RATING_TAGS = ['طبيب / عيادة', 'مخابر وأشعة', 'صيدلية', 'خدمات تمريضية', 'دواء متوفر / مطلوب'];
+function shouldShowRating(item) {
+    if (!item) return false;
+    if (item.category === 'initiatives') return false;
+    return !NO_RATING_TAGS.includes(item.tag || '');
+}
+
+function buildProminentPriceHTML(price, sold = false) {
+    if (!price || !String(price).trim()) return '';
+    return `<div class="price-callout my-2 px-3 py-2 rounded-xl flex items-center justify-between gap-2"><span class="text-[11px] font-bold text-teal-800 dark:text-teal-200 flex items-center gap-1 shrink-0"><span class="material-symbols-outlined text-[16px]">payments</span><span>السعر</span></span><span class="text-base sm:text-lg font-extrabold text-teal-800 dark:text-teal-200 tracking-tight break-words text-left ${sold ? 'line-through opacity-60' : ''}">${esc(price)}</span></div>`;
+}
+
+function renderHomeLatestStrip() {
+    const sec = document.getElementById('home-latest-section');
+    const strip = document.getElementById('home-latest-strip');
+    if (!sec || !strip) return;
+    const latest = [...appItems]
+        .filter(i => !myDeletedItemIds.includes(i.id) && !isItemSold(i))
+        .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+        .slice(0, 6);
+    if (!latest.length) { sec.classList.add('hidden'); return; }
+    sec.classList.remove('hidden');
+    strip.innerHTML = latest.map(item => {
+        const imgs = getItemImages(item);
+        const thumb = imgs.length
+            ? `<img src="${esc(imgs[0])}" alt="${esc(item.title)}" loading="lazy" class="w-full h-24 object-cover rounded-xl mb-2 border border-emerald-500/15"/>`
+            : `<div class="w-full h-14 rounded-xl mb-2 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 flex items-center justify-center"><span class="material-symbols-outlined text-[24px]">${item.category === 'offers' ? 'local_offer' : item.category === 'marketplace' ? 'shopping_bag' : item.category === 'transport' ? 'local_taxi' : 'storefront'}</span></div>`;
+        const priceHtml = item.price ? `<div class="text-xs sm:text-sm font-extrabold text-teal-700 dark:text-teal-300 mt-1 truncate">💰 ${esc(item.price)}</div>` : '';
+        return `<button type="button" data-act="open-home-item" data-id="${safeId(item.id)}" data-cat="${esc(item.category || 'directory')}" class="w-48 sm:w-52 shrink-0 emerald-card rounded-2xl p-2.5 text-right flex flex-col justify-between hover:border-emerald-500/50 active:scale-[0.98] transition-transform">${thumb}<div class="min-w-0"><span class="inline-block text-[9px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2 py-0.5 rounded-full mb-1 max-w-full truncate">${esc(item.tag)}</span><h4 class="font-extrabold text-xs leading-snug line-clamp-2">${esc(item.title)}</h4>${priceHtml}<p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1 truncate flex items-center gap-0.5"><span class="material-symbols-outlined text-[12px] text-emerald-500">location_on</span><span class="truncate">${esc(item.location || 'صلخد')}</span></p></div></button>`;
+    }).join('');
+}
+
 function buildItemCardHTML(item) {
     const sid = safeId(item.id);
     const isFav = userFavorites.includes(item.id), hasPhone = item.phone && item.phone !== 'غير محدد';
@@ -1147,7 +1188,10 @@ function buildItemCardHTML(item) {
     if (!canStaffDel && myDeletedItemIds.includes(item.id)) return '';
     const sold = isItemSold(item);
     const soldBadgeHtml = sold ? `<span class="text-[10px] bg-rose-600 text-white font-extrabold px-2.5 py-0.5 rounded-full">✓ تم البيع</span>` : '';
-    const priceBadgeHtml = item.price ? `<span class="text-[10px] bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-500/30 font-extrabold px-2.5 py-0.5 rounded-full ${sold ? 'line-through opacity-60' : ''}">💰 ${esc(item.price)}</span>` : '';
+    const ratingBtnHtml = shouldShowRating(item)
+        ? `<button data-act="upvote" data-id="${sid}" class="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full whitespace-nowrap">⭐ ${esc(item.rating || 4.9)} (${esc(item.votes || 5)})</button>`
+        : '';
+    const priceCalloutHtml = buildProminentPriceHTML(item.price, sold);
     const soldActionHtml = item.category === 'marketplace'
         ? (canStaffDel
             ? `<button data-act="toggle-sold-staff" data-id="${sid}" class="${sold ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-teal-600 text-white'} px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1" title="${sold ? 'إعادة الإعلان للبيع' : 'تحديد كـ تم البيع'}"><span class="material-symbols-outlined text-[14px]">${sold ? 'replay' : 'sell'}</span><span>${sold ? 'إعادة للبيع' : 'تم البيع ✓'}</span></button>`
@@ -1159,8 +1203,8 @@ function buildItemCardHTML(item) {
     const canDmItem = !item.postedOnBehalf && Boolean(item.authorAnonUid || item.authorId);
     const contactActionsHtml = sold
         ? `<span class="text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-2.5 py-1.5 rounded-xl flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">sell</span><span>تم البيع — التواصل مغلق</span></span>`
-        : `${hasPhone && isMobilePhone ? `<button data-act="wa" data-id="${sid}" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">chat</span><span>واتساب</span></button>` : ''}${hasPhone ? `<button data-act="call" data-id="${sid}" class="bg-deep-forest text-emerald-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">call</span><span>${esc(item.phone)}</span></button>` : ''}${canDmItem ? `<button data-act="dm-item" data-id="${sid}" class="bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">mail</span><span>رسالة</span></button>` : ''}`;
-    return `<div data-item-card="${sid}" class="emerald-card p-4 rounded-2xl ${sold ? 'opacity-80 border-rose-500/30' : ''}"><div class="flex justify-between items-start gap-2 mb-1.5"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full">${esc(item.tag)}</span>${soldBadgeHtml}${priceBadgeHtml}<button data-act="upvote" data-id="${sid}" class="text-[10px] bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold px-2 py-0.5 rounded-full">⭐ ${esc(item.rating || 4.9)} (${esc(item.votes || 5)})</button></div><div class="flex items-center gap-0.5"><button data-act="fav" data-id="${sid}" class="p-1 rounded-lg ${isFav ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'}"><span class="material-symbols-outlined text-[18px] ${isFav ? 'icon-filled' : ''}">favorite</span></button><button data-act="share" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-emerald-500"><span class="material-symbols-outlined text-[18px]">share</span></button><button data-act="report" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-error" title="إبلاغ"><span class="material-symbols-outlined text-[17px]">flag</span></button></div></div>${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-44")}<h4 class="font-extrabold text-sm mb-1 ${sold ? 'line-through text-slate-500' : ''}">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2.5">${esc(item.desc)}</p><div class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 flex items-center gap-1"><span class="material-symbols-outlined text-[15px] text-emerald-500">location_on</span><span>${esc(item.location)}${item.author && item.author !== 'مواطن' && item.author !== 'زائر جديد' ? ' • <strong>' + esc(item.author) + '</strong>' : ''}</span></div><div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-500/15">${contactActionsHtml}${soldActionHtml}${deleteBtnHtml}</div></div>`;
+        : `${hasPhone && isMobilePhone ? `<button data-act="wa" data-id="${sid}" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1 shrink-0"><span class="material-symbols-outlined text-[14px]">chat</span><span>واتساب</span></button>` : ''}${hasPhone ? `<button data-act="call" data-id="${sid}" class="bg-deep-forest text-emerald-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1 shrink-0"><span class="material-symbols-outlined text-[14px]">call</span><span dir="ltr">${esc(item.phone)}</span></button>` : ''}${canDmItem ? `<button data-act="dm-item" data-id="${sid}" class="bg-amber-500/15 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 rounded-xl font-bold text-[11px] flex items-center gap-1 shrink-0"><span class="material-symbols-outlined text-[14px]">mail</span><span>رسالة</span></button>` : ''}`;
+    return `<div data-item-card="${sid}" class="emerald-card p-3.5 sm:p-4 rounded-2xl ${sold ? 'opacity-80 border-rose-500/30' : ''}"><div class="flex justify-between items-start gap-2 mb-1.5"><div class="flex items-center gap-1.5 flex-wrap min-w-0"><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2.5 py-0.5 rounded-full">${esc(item.tag)}</span>${soldBadgeHtml}${ratingBtnHtml}</div><div class="flex items-center gap-0.5 shrink-0"><button data-act="fav" data-id="${sid}" class="p-1 rounded-lg ${isFav ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'}"><span class="material-symbols-outlined text-[18px] ${isFav ? 'icon-filled' : ''}">favorite</span></button><button data-act="share" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-emerald-500"><span class="material-symbols-outlined text-[18px]">share</span></button><button data-act="report" data-id="${sid}" class="p-1 rounded-lg text-slate-400 hover:text-error" title="إبلاغ"><span class="material-symbols-outlined text-[17px]">flag</span></button></div></div>${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-44")}<h4 class="font-extrabold text-sm sm:text-[15px] mb-1 break-words ${sold ? 'line-through text-slate-500' : ''}">${esc(item.title)}</h4>${priceCalloutHtml}<p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed mb-2.5 break-words">${esc(item.desc)}</p><div class="text-[11px] text-slate-500 dark:text-slate-400 mb-3 flex items-start gap-1 min-w-0"><span class="material-symbols-outlined text-[15px] text-emerald-500 shrink-0 mt-0.5">location_on</span><span class="break-words min-w-0">${esc(item.location)}${item.author && item.author !== 'مواطن' && item.author !== 'زائر جديد' ? ' • <strong>' + esc(item.author) + '</strong>' : ''}</span></div><div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-emerald-500/15">${contactActionsHtml}${soldActionHtml}${deleteBtnHtml}</div></div>`;
 }
 
 function renderHoodFilterPills() {
@@ -1238,6 +1282,8 @@ function toggleEditProfileForm() {
         document.getElementById('prof-identity-input').value = currentUser.identityProof || '';
         document.getElementById('prof-bio-input').value = currentUser.bio || '';
         document.getElementById('prof-contact-input').value = currentUser.contact || '';
+        const pbChk = document.getElementById('prof-phonebook-optin');
+        if (pbChk) pbChk.checked = Boolean(currentUser.phonebookOptIn);
         f.classList.remove('hidden');
     } else f.classList.add('hidden');
 }
@@ -1264,6 +1310,122 @@ async function syncUserProfileToCloud() {
             body: JSON.stringify(payload)
         });
     } catch (e) {}
+    await syncPhonebookEntry();
+}
+
+async function syncPhonebookEntry() {
+    if (!currentUser || !currentUser.name || currentUser.name === 'زائر جديد') return;
+    const sess = await ensureAnonSession();
+    if (!sess || !sess.uid || !sess.idToken) return;
+    const pbKey = encodeURIComponent(sess.uid);
+    const authParam = `?auth=${encodeURIComponent(sess.idToken)}`;
+    const cleanContact = String(currentUser.contact || '').trim();
+    if (currentUser.phonebookOptIn && cleanContact.length >= 5) {
+        const entry = {
+            id: sess.uid,
+            name: String(currentUser.name).slice(0, 80),
+            contact: cleanContact.slice(0, 40),
+            address: String(currentUser.identityProof || '').slice(0, 100),
+            updatedAt: Date.now()
+        };
+        try {
+            const res = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/public_phonebook/${pbKey}.json${authParam}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(entry)
+            });
+            if (res.ok) {
+                appPhonebook = [...appPhonebook.filter(x => x._pbKey !== sess.uid), { ...entry, _pbKey: sess.uid }]
+                    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
+                safeSetLocal('salkhad_v4_phonebook', appPhonebook);
+                const pbBadge = document.getElementById('badge-count-phonebook');
+                if (pbBadge) pbBadge.innerText = `${appPhonebook.length} رقم`;
+            }
+        } catch (e) {}
+    } else {
+        try {
+            await fetch(`${FIREBASE_DB_URL}/salkhad_v4/public_phonebook/${pbKey}.json${authParam}`, { method: 'DELETE' });
+            appPhonebook = appPhonebook.filter(x => x._pbKey !== sess.uid);
+            safeSetLocal('salkhad_v4_phonebook', appPhonebook);
+            const pbBadge = document.getElementById('badge-count-phonebook');
+            if (pbBadge) pbBadge.innerText = appPhonebook.length ? `${appPhonebook.length} رقم` : 'اختياري';
+        } catch (e) {}
+    }
+}
+
+function openPhonebookModal() {
+    if (!appPhonebook.length) {
+        const cached = safeGet('salkhad_v4_phonebook', []);
+        if (Array.isArray(cached) && cached.length) appPhonebook = cached;
+    }
+    const m = document.getElementById('phonebook-modal');
+    if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+    renderPhonebookList();
+    fetch(`${FIREBASE_DB_URL}/salkhad_v4/public_phonebook.json`).then(r => r.ok ? r.json() : null).then(pbObj => {
+        if (pbObj && typeof pbObj === 'object') {
+            appPhonebook = Object.entries(pbObj).filter(([, v]) => v && v.name && v.contact).map(([k, v]) => ({ ...v, _pbKey: k })).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
+            safeSetLocal('salkhad_v4_phonebook', appPhonebook);
+            const pbBadge = document.getElementById('badge-count-phonebook');
+            if (pbBadge) pbBadge.innerText = appPhonebook.length ? `${appPhonebook.length} رقم` : 'اختياري';
+            renderPhonebookList();
+        }
+    }).catch(() => {});
+}
+
+function closePhonebookModal() {
+    const m = document.getElementById('phonebook-modal');
+    if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+}
+
+function openPhonebookOptInFromModal() {
+    closePhonebookModal();
+    if (!isRegisteredUser()) {
+        const m = document.getElementById('welcome-register-modal');
+        if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+        return;
+    }
+    switchTab('profile', 3);
+    const f = document.getElementById('user-profile-form');
+    if (f && f.classList.contains('hidden')) toggleEditProfileForm();
+    setTimeout(() => { document.getElementById('prof-contact-input')?.focus(); }, 120);
+}
+
+function renderPhonebookList() {
+    const listEl = document.getElementById('phonebook-list');
+    if (!listEl) return;
+    const q = (document.getElementById('phonebook-search-input')?.value || '').trim().toLowerCase();
+    const filtered = q ? appPhonebook.filter(p =>
+        (p.name || '').toLowerCase().includes(q) ||
+        (p.address || '').toLowerCase().includes(q) ||
+        (p.contact || '').toLowerCase().includes(q)
+    ) : appPhonebook;
+    if (!filtered.length) {
+        listEl.innerHTML = `<div class="text-center py-8 space-y-2"><span class="material-symbols-outlined text-4xl text-emerald-500/50">contacts</span><p class="text-xs text-slate-500 dark:text-slate-400">${q ? 'لا توجد نتائج مطابقة للبحث.' : 'لا توجد أرقام مضافة بعد — كن أول من يشارك رقمه اختيارياً في دليل الأهالي!'}</p></div>`;
+        return;
+    }
+    listEl.innerHTML = filtered.map(p => {
+        const digits = String(p.contact || '').replace(/\D/g, '');
+        const isMob = /^09\d{8}$/.test(digits) || /^9639\d{8}$/.test(digits);
+        const pbKey = safeId(p._pbKey || p.id || '');
+        const ownerDel = isOwner() ? `<button type="button" data-act="pb-del-owner" data-key="${pbKey}" class="p-1.5 rounded-xl bg-red-500/15 text-error shrink-0" title="حذف من الدليل"><span class="material-symbols-outlined text-[15px]">delete</span></button>` : '';
+        return `<div class="emerald-card p-3 rounded-2xl flex items-center justify-between gap-2.5"><div class="min-w-0 flex-1"><h4 class="font-extrabold text-xs sm:text-sm truncate">${esc(p.name)}</h4>${p.address ? `<p class="text-[10px] text-slate-500 dark:text-slate-400 truncate flex items-center gap-0.5"><span class="material-symbols-outlined text-[12px] text-emerald-500">location_on</span><span>${esc(p.address)}</span></p>` : ''}<p class="text-[11px] font-bold text-emerald-700 dark:text-emerald-300 mt-0.5" dir="ltr" style="text-align:right">${esc(p.contact)}</p></div><div class="flex items-center gap-1.5 shrink-0">${isMob ? `<button type="button" data-act="pb-wa" data-key="${pbKey}" class="bg-emerald-600 text-white px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">chat</span><span>واتساب</span></button>` : ''}<button type="button" data-act="pb-call" data-key="${pbKey}" class="bg-deep-forest text-emerald-300 px-2.5 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">call</span><span>اتصال</span></button>${ownerDel}</div></div>`;
+    }).join('');
+}
+
+async function adminDeletePhonebookEntry(pbKey) {
+    if (!isOwner() || !pbKey) return;
+    if (!confirm('حذف هذا الرقم من دليل أرقام أهالي صلخد؟')) return;
+    if (!(await ensureFreshToken())) return;
+    try {
+        const res = await fetch(`${FIREBASE_DB_URL}/salkhad_v4/public_phonebook/${encodeURIComponent(pbKey)}.json${authQuery()}`, { method: 'DELETE' });
+        if (res.ok) {
+            appPhonebook = appPhonebook.filter(x => safeId(x._pbKey || x.id) !== pbKey);
+            safeSetLocal('salkhad_v4_phonebook', appPhonebook);
+            renderPhonebookList();
+            updateAllViews();
+            showToast('تم حذف الرقم من الدليل ✓', 'warning');
+        }
+    } catch (e) { showToast('تعذر الحذف', 'error'); }
 }
 
 function maybeOpenWelcomeRegisterModal() {
@@ -1284,15 +1446,21 @@ function dismissWelcomeRegisterModal() {
 async function handleWelcomeRegisterSubmit(e) {
     e.preventDefault();
     const name = document.getElementById('wel-name').value.trim();
-    const identityProof = document.getElementById('wel-identity').value.trim();
-    const contact = document.getElementById('wel-contact').value.trim();
-    if (!name || !identityProof) return;
+    const identityProof = (document.getElementById('wel-identity')?.value || '').trim();
+    const contact = (document.getElementById('wel-contact')?.value || '').trim();
+    const phonebookOptIn = Boolean(document.getElementById('wel-phonebook-optin')?.checked);
+    if (!name) return;
+    if (phonebookOptIn && contact.length < 5) {
+        showToast('أدخل رقم موبايل صالح لإظهاره في دليل الأرقام، أو ألغِ خيار الدليل', 'warning');
+        return;
+    }
     currentUser = {
         id: currentUser.id,
         name,
         identityProof,
         bio: 'عضو مسجّل في صلخد الذكي',
         contact,
+        phonebookOptIn,
         joinedAt: currentUser.joinedAt || Date.now(),
         lastActive: Date.now()
     };
@@ -1393,9 +1561,19 @@ function exportUsersToExcel() {
 
 function saveUserProfile(e) {
     e.preventDefault();
-    currentUser = { id: currentUser.id, name: document.getElementById('prof-name-input').value.trim(), identityProof: document.getElementById('prof-identity-input').value.trim(), bio: document.getElementById('prof-bio-input').value.trim() || 'عضو موثق في صلخد الذكي', contact: document.getElementById('prof-contact-input').value.trim(), joinedAt: currentUser.joinedAt || Date.now(), lastActive: Date.now() };
+    const name = document.getElementById('prof-name-input').value.trim();
+    const identityProof = (document.getElementById('prof-identity-input')?.value || '').trim();
+    const bio = (document.getElementById('prof-bio-input')?.value || '').trim() || 'عضو مسجّل في صلخد الذكي';
+    const contact = (document.getElementById('prof-contact-input')?.value || '').trim();
+    const phonebookOptIn = Boolean(document.getElementById('prof-phonebook-optin')?.checked);
+    if (!name) return;
+    if (phonebookOptIn && contact.length < 5) {
+        showToast('أدخل رقم موبايل صالح لإظهاره في دليل الأرقام، أو ألغِ خيار الدليل', 'warning');
+        return;
+    }
+    currentUser = { id: currentUser.id, name, identityProof, bio, contact, phonebookOptIn, joinedAt: currentUser.joinedAt || Date.now(), lastActive: Date.now() };
     safeSetLocal('salkhad_user_profile_v3', currentUser); safeSetLocal('salkhad_welcome_dismissed', true);
-    document.getElementById('user-profile-form').classList.add('hidden'); updateAllViews(); syncUserProfileToCloud(); showToast(`تم حفظ حسابك باسم "${currentUser.name}" ✓`);
+    document.getElementById('user-profile-form').classList.add('hidden'); updateAllViews(); syncUserProfileToCloud(); showToast(phonebookOptIn ? `تم حفظ حسابك وإضافة رقمك لدليل الأهالي ✓` : `تم حفظ حسابك باسم "${currentUser.name}" ✓`);
 }
 function renderUserSubmissions() {
     const c = document.getElementById('user-submissions-list');
@@ -1850,7 +2028,7 @@ async function handleUserSubmission(e) {
         showToast('تم النشر مباشرة مع إرسال التنبيه ✓'); return;
     }
     const anonForSub = await ensureAnonSession();
-    const pendingObj = { id: 'item-' + Date.now(), ts: Date.now(), category, tag, title, price, location, phone, desc, imageUrl, images: finalImages, author: realName, authorId: currentUser.id, authorAnonUid: (anonForSub && anonForSub.uid) || '', identityProof: idProof, createdAt: 'الآن' };
+    const pendingObj = { id: 'item-' + Date.now(), ts: Date.now(), category, tag, title, price, location, phone, desc, imageUrl, images: finalImages, author: realName, authorId: currentUser.id, authorAnonUid: (anonForSub && anonForSub.uid) || '', authorContact: currentUser.contact || '', identityProof: idProof, createdAt: 'الآن' };
     myLocalSubmissions.unshift(pendingObj); safeSetLocal('salkhad_my_pending', myLocalSubmissions);
     try { await fetch(`${FIREBASE_DB_URL}/salkhad_v4/private_pending.json`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pendingObj) }); } catch (err) {}
     document.getElementById('user-submit-form').reset(); closeSubmitModal(); updateAllViews();
@@ -2102,7 +2280,50 @@ function renderOwnerManagementPanel() {
 
 function renderAdminLists() {
     const pCont = document.getElementById('admin-pending-container'), rCont = document.getElementById('admin-reports-container'), aCont = document.getElementById('admin-approved-container');
-    pCont.innerHTML = !appPendingItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد طلبات معلقة حالياً ✓</p>` : appPendingItems.map(item => `<div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30"><div class="flex justify-between text-[10px] mb-1"><span class="font-bold text-amber-800 dark:text-amber-300">${esc(item.tag)}${item.price ? ' • 💰 ' + esc(item.price) : ''}</span><span>${esc(item.author)}</span></div>${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-36")}<h4 class="font-extrabold text-sm">${esc(item.title)}</h4><p class="text-xs text-slate-600 dark:text-slate-300 my-1">${esc(item.desc)}</p><div class="text-[11px] bg-white/70 dark:bg-deep-forest rounded-xl p-2 mb-2.5"><strong>التوثيق السري (للمشرفين فقط):</strong> ${esc(item.identityProof || 'غير مرفق')}</div><div class="flex gap-2"><button data-act="approve-pending" data-key="${safeId(item._fbKey)}" class="flex-1 bg-emerald-600 text-white py-2 rounded-xl text-[11px] font-bold">موافقة ونشر</button><button data-act="approve-pending-tg" data-key="${safeId(item._fbKey)}" class="flex-1 bg-sky-600 text-white py-2 rounded-xl text-[11px] font-bold">موافقة + تليغرام ✈️</button><button data-act="reject-pending" data-key="${safeId(item._fbKey)}" class="px-3 bg-red-100 text-error py-2 rounded-xl text-[11px] font-bold">رفض</button></div></div>`).join('');
+    const catNames = { directory: 'دليل الخدمات', offers: 'عروض اليوم', marketplace: 'البيع الحر والمستعمل', transport: 'المواصلات والدليفري', jobs: 'الوظائف والتعليم', initiatives: 'المبادرات والتكافل' };
+    pCont.innerHTML = !appPendingItems.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد طلبات معلقة حالياً ✓</p>` : appPendingItems.map(item => {
+        const pKey = safeId(item._fbKey);
+        const reqPhone = (item.phone && item.phone !== 'غير محدد') ? item.phone : (item.authorContact || '');
+        const reqDigits = String(reqPhone).replace(/\D/g, '');
+        const reqHasWa = /^09\d{8}$/.test(reqDigits) || /^9639\d{8}$/.test(reqDigits);
+        const reqHasDm = Boolean(item.authorAnonUid || item.authorId);
+        const catLabel = catNames[item.category] || item.category || 'عام';
+        return `<div class="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/35 space-y-2.5">
+            <div class="bg-white/85 dark:bg-deep-forest/90 rounded-xl p-2.5 border border-amber-500/25 space-y-1.5">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-[11px] font-extrabold text-amber-800 dark:text-amber-300 flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">person</span>مقدّم الطلب: ${esc(item.author || 'غير معروف')}</span>
+                    <span class="text-[10px] text-slate-400">${esc(item.createdAt || 'جديد')}</span>
+                </div>
+                <div class="text-[11px] text-slate-600 dark:text-slate-300 flex flex-wrap gap-x-3 gap-y-1">
+                    <span><strong>العنوان:</strong> ${esc(item.identityProof || 'غير مرفق')}</span>
+                    <span><strong>الهاتف:</strong> <span dir="ltr">${esc(reqPhone || 'غير مرفق')}</span></span>
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap pt-1">
+                    ${reqHasWa ? `<button type="button" data-act="pending-wa" data-key="${pKey}" class="bg-emerald-600 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1"><span class="material-symbols-outlined text-[13px]">chat</span><span>واتساب الناشر</span></button>` : ''}
+                    ${reqHasDm ? `<button type="button" data-act="pending-dm" data-key="${pKey}" class="bg-amber-600 text-white px-2.5 py-1 rounded-lg text-[10px] font-bold flex items-center gap-1"><span class="material-symbols-outlined text-[13px]">mail</span><span>مراسلة داخل التطبيق</span></button>` : ''}
+                </div>
+            </div>
+            <div class="bg-white dark:bg-deep-slate rounded-2xl p-3 border border-emerald-500/25 shadow-sm">
+                <div class="flex items-center justify-between gap-1.5 flex-wrap mb-1.5">
+                    <span class="text-[10px] font-bold text-slate-400">👁️ معاينة المنشور كما سيظهر للناس:</span>
+                    <div class="flex items-center gap-1 flex-wrap"><span class="text-[10px] bg-slate-500/15 text-slate-600 dark:text-slate-300 font-bold px-2 py-0.5 rounded-full">${esc(catLabel)}</span><span class="text-[10px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold px-2 py-0.5 rounded-full">${esc(item.tag)}</span></div>
+                </div>
+                ${buildItemImagesGalleryHTML(getItemImages(item), item.title, "h-36")}
+                <h4 class="font-extrabold text-sm break-words">${esc(item.title)}</h4>
+                ${buildProminentPriceHTML(item.price, false)}
+                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed my-1.5 break-words">${esc(item.desc)}</p>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 flex-wrap pt-1.5 border-t border-emerald-500/10">
+                    <span class="flex items-center gap-0.5"><span class="material-symbols-outlined text-[14px] text-emerald-500">location_on</span>${esc(item.location || 'صلخد')}</span>
+                    ${item.phone && item.phone !== 'غير محدد' ? `<span class="flex items-center gap-0.5" dir="ltr"><span class="material-symbols-outlined text-[14px] text-emerald-500">call</span>${esc(item.phone)}</span>` : ''}
+                </div>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <button data-act="approve-pending" data-key="${pKey}" class="flex-1 min-w-[100px] bg-emerald-600 text-white py-2 rounded-xl text-[11px] font-bold">موافقة ونشر</button>
+                <button data-act="approve-pending-tg" data-key="${pKey}" class="flex-1 min-w-[115px] bg-sky-600 text-white py-2 rounded-xl text-[11px] font-bold">موافقة + تليغرام ✈️</button>
+                <button data-act="reject-pending" data-key="${pKey}" class="px-3.5 bg-red-100 text-error py-2 rounded-xl text-[11px] font-bold">رفض</button>
+            </div>
+        </div>`;
+    }).join('');
     rCont.innerHTML = !appReports.length ? `<p class="text-xs text-center text-slate-400 py-4">لا توجد بلاغات حالياً ✓</p>` : appReports.map(r => {
         const isSoldReq = String(r.reason || '').includes('تم البيع');
         return `<div class="p-3 rounded-2xl ${isSoldReq ? 'bg-teal-500/10 border border-teal-500/30' : 'bg-red-500/10 border border-red-500/30'} text-xs space-y-1"><div class="flex justify-between font-bold ${isSoldReq ? 'text-teal-700 dark:text-teal-300' : 'text-error'}"><span>${isSoldReq ? '🏷️' : '🚩'} ${esc(r.reason)}</span><span class="text-[10px] text-slate-400">${esc(r.time)}</span></div><p class="font-bold">على إعلان: ${esc(r.itemTitle)}</p>${r.notes ? `<p>${esc(r.notes)}</p>` : ''}<div class="flex gap-2 pt-1.5">${isSoldReq ? `<button data-act="approve-sold-report" data-id="${safeId(r.itemId)}" data-key="${safeId(r._fbKey)}" class="flex-1 bg-teal-600 text-white py-1.5 rounded-xl text-[11px] font-bold">تأكيد «تم البيع ✓»</button>` : `<button data-act="del-reported" data-id="${safeId(r.itemId)}" data-key="${safeId(r._fbKey)}" class="flex-1 bg-error text-white py-1.5 rounded-xl text-[11px] font-bold">حذف الإعلان</button>`}<button data-act="dismiss-report" data-key="${safeId(r._fbKey)}" class="px-3 bg-slate-200 dark:bg-slate-800 py-1.5 rounded-xl text-[11px] font-bold">إغلاق</button></div></div>`;
@@ -2453,6 +2674,34 @@ document.addEventListener('click', (e) => {
     if (act === 'mark-sold-user') { markItemSoldByUser(id); return; }
     if (act === 'approve-sold-report') { approveSoldFromReport(id, key); return; }
     if (act === 'edit-item') { openEditItemModal(id); return; }
+    if (act === 'open-home-item') { pendingDeepLink = { item: id, cat: btn.dataset.cat || 'directory' }; tryHandlePendingDeepLink(); return; }
+    if (act === 'pending-wa') {
+        const t = appPendingItems.find(x => safeId(x._fbKey) === key);
+        if (t) {
+            const p = (t.phone && t.phone !== 'غير محدد') ? t.phone : (t.authorContact || '');
+            const d = String(p).replace(/[^\d]/g, '');
+            const intl = (d.startsWith('09') && d.length === 10) ? ('963' + d.slice(1)) : d;
+            if (intl) window.open(`https://wa.me/${intl}?text=${encodeURIComponent('مرحباً ' + (t.author || '') + '، نتواصل معك من إدارة صلخد الذكي بخصوص طلبك: ' + (t.title || ''))}`, '_blank', 'noopener');
+            else showToast('لا يوجد رقم واتساب لهذا الطلب', 'warning');
+        }
+        return;
+    }
+    if (act === 'pending-dm') {
+        const t = appPendingItems.find(x => safeId(x._fbKey) === key);
+        if (t) openDirectMessageModal(t.authorAnonUid || t.authorId || '', t.author || 'مقدّم الطلب', `بخصوص طلبك: ${t.title || ''}`);
+        return;
+    }
+    if (act === 'pb-wa') {
+        const p = appPhonebook.find(x => safeId(x._pbKey || x.id) === key);
+        if (p) openWhatsAppChat(p.contact, `دليل أرقام أهالي صلخد (${p.name})`);
+        return;
+    }
+    if (act === 'pb-call') {
+        const p = appPhonebook.find(x => safeId(x._pbKey || x.id) === key);
+        if (p) copyPhoneNumber(p.contact, p.name);
+        return;
+    }
+    if (act === 'pb-del-owner') { adminDeletePhonebookEntry(key); return; }
     if (act === 'approve-pending') { adminApprovePending(key, false); return; }
     if (act === 'approve-pending-tg') { adminApprovePending(key, true); return; }
     if (act === 'post-item-tg') { adminPostItemToTelegram(id); return; }

@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "io.github.salkhad_smart.twa",
+        "sha256_cert_fingerprints": ["BE:C6:A8:5E:16:84:F9:BB:1C:8B:E3:C8:48:32:C9:DA:F6:AA:6C:03:EF:71:06:94:A4:A1:21:F4:06:FD:C3:B1"]
+      }
+    }]

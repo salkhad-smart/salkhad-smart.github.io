@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&display=swap" rel="stylesheet"/>
-  <link rel="stylesheet" href="./styles.css?v=1.0.6"/>
+  <link rel="stylesheet" href="./styles.css?v=1.0.8"/>
 </head>
 <body>
   <header class="topbar">
@@ -170,14 +170,18 @@
             <div class="row2 field">
               <div>
                 <label class="lbl">نوع الشريك</label>
-                <select id="po-role" onchange="document.getElementById('po-shop-wrap').classList.toggle('hidden', this.value !== 'shop')">
+                <select id="po-role" onchange="onPartnerRoleSelectChange()">
                   <option value="shop">🏪 محل / مطعم معزول</option>
-                  <option value="office">🛵 مكتب التوصيل (Talabaty)</option>
+                  <option value="office">🛵 مكتب توصيل معزول</option>
                 </select>
               </div>
               <div id="po-shop-wrap">
                 <label class="lbl">ربط بالمحل</label>
                 <select id="po-shop-id"></select>
+              </div>
+              <div id="po-office-wrap" class="hidden">
+                <label class="lbl">ربط بمكتب التوصيل</label>
+                <select id="po-office-id"></select>
               </div>
             </div>
             <div class="field">
@@ -200,6 +204,6 @@
   </main>
 
   <div id="p-toast" class="toast hidden"></div>
-  <script src="./app.js?v=1.0.6" defer></script>
+  <script src="./app.js?v=1.0.8" defer></script>
 </body>
 </html>

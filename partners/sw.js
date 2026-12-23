@@ -1,5 +1,5 @@
-const CACHE_NAME = 'wasselli-partners-v1.0.4';
-const ASSETS = ['./', './index.html', './styles.css?v=1.0.4', './app.js?v=1.0.4', './manifest.json', './icon-192.png', './favicon.png', './moj-logo.png'];
+const CACHE_NAME = 'wasselli-partners-v1.0.6';
+const ASSETS = ['./', './index.html', './styles.css?v=1.0.6', './app.js?v=1.0.6', './manifest.json', './icon-192.png', './favicon.png', './moj-logo.png'];
 const VAPID_PUBLIC_KEY = 'BMAARWfjgneNKBFExuCRPCh7EUylGllg3GwF1Z4mXUZ7GOOGzAfIvD4AMMkaL6UPJrNAEmuoHcLBenom7fp37E4';
 
 function urlBase64ToUint8ArraySW(base64String) {

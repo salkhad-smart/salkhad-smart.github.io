@@ -1,3 +1,0 @@
-User-agent: *
-Allow: /
-Sitemap: https://salkhad-smart.github.io/sitemap.xml

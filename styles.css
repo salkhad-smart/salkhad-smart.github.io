@@ -516,3 +516,5 @@ html.dark select:-webkit-autofill {
     caret-color: #ECFDF5 !important;
     transition: background-color 5000s ease-in-out 0s;
 }
+
+.dark *{scrollbar-width:thin;scrollbar-color:rgba(16,185,129,.35) transparent}.dark ::-webkit-scrollbar{width:6px;height:6px}.dark ::-webkit-scrollbar-track{background:transparent}.dark ::-webkit-scrollbar-thumb{background:rgba(16,185,129,.35);border-radius:999px}

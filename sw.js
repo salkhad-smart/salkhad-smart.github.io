@@ -1,1 +1,119 @@
-const CACHE_NAME="salkhad-smart-v8.6.13-secure",FONT_CACHE="salkhad-fonts-v1",FIREBASE_DB_URL="https://salkhad-smart-default-rtdb.firebaseio.com",VAPID_PUBLIC_KEY="BMAARWfjgneNKBFExuCRPCh7EUylGllg3GwF1Z4mXUZ7GOOGzAfIvD4AMMkaL6UPJrNAEmuoHcLBenom7fp37E4",ASSETS=["./","./index.html","./tailwind.min.css?v=8.6.13","./styles.css?v=8.6.13","./app.js?v=8.6.13","./manifest.json","./icon-192.png?v=8.6.13","./icon-192.png","./icon-512.png","./icon-192-maskable.png","./icon-512-maskable.png","./favicon.png?v=8.6.13","./apple-touch-icon.png?v=8.6.13","./menyar-logo.png","./welcome-mascot.png?v=8.6.13","./moj-logo.png?v=8.6.13","./moj-logo.png"];function urlBase64ToUint8ArraySW(t){const e=(t+"=".repeat((4-t.length%4)%4)).replace(/-/g,"+").replace(/_/g,"/"),n=atob(e),i=new Uint8Array(n.length);for(let t=0;t<n.length;++t)i[t]=n.charCodeAt(t);return i}function makeNotifTag(t,e){const n=String(t||"").trim()+"|"+String(e||"").trim();let i=2166136261;for(let t=0;t<n.length;t++)i^=n.charCodeAt(t),i=Math.imul(i,16777619);return"salkhad-n-"+(i>>>0).toString(36)}self.addEventListener("install",(t=>{self.skipWaiting(),t.waitUntil(caches.open(CACHE_NAME).then((t=>Promise.all(ASSETS.map((e=>t.add(e).catch((()=>{}))))))))})),self.addEventListener("activate",(t=>{t.waitUntil(caches.keys().then((t=>Promise.all(t.filter((t=>t!==CACHE_NAME&&t!==FONT_CACHE)).map((t=>caches.delete(t)))))).then((()=>self.clients.claim())))})),self.addEventListener("fetch",(t=>{const e=t.request.url;"GET"!==t.request.method||e.includes("firebaseio.com")||e.includes("identitytoolkit")||e.includes("securetoken")||e.includes("workers.dev")||e.includes("open-meteo.com")||e.includes("wttr.in")||(e.startsWith(self.location.origin)||e.includes("fonts.googleapis.com")||e.includes("fonts.gstatic.com"))&&(e.includes("fonts.googleapis.com")||e.includes("fonts.gstatic.com")?t.respondWith(caches.open(FONT_CACHE).then((e=>e.match(t.request).then((n=>n||fetch(t.request).then((n=>(n&&n.ok&&200===n.status&&e.put(t.request,n.clone()).catch((()=>{})),n)))))))):t.respondWith(fetch(t.request).then((e=>{if(e&&e.ok&&200===e.status){const n=e.clone();caches.open(CACHE_NAME).then((e=>e.put(t.request,n))).catch((()=>{}))}return e})).catch((()=>caches.match(t.request).then((e=>e||("navigate"===t.request.mode?caches.match("./index.html"):new Response("",{status:503}))))))))})),self.addEventListener("push",(t=>{let e={title:"صلخد الذكي",body:"لديك تنبيه جديد",isEmergency:!1,imageUrl:"",url:"./"};try{t.data&&(e=Object.assign(e,t.data.json()))}catch(n){t.data&&(e.body=t.data.text())}const n="string"==typeof e.url&&(e.url.startsWith("https://salkhad-smart.github.io/")||e.url.startsWith("./"))?e.url:"./",i={body:e.body||"",icon:"./icon-192.png",badge:"./icon-192.png",dir:"rtl",lang:"ar",silent:!1,requireInteraction:Boolean(e.isEmergency),timestamp:Date.now(),vibrate:e.isEmergency?[300,100,300,100,300]:[200,80,200],tag:makeNotifTag(e.title||"",e.body||""),renotify:!1,data:{url:n}};"string"==typeof e.imageUrl&&e.imageUrl.startsWith("https://")&&(i.image=e.imageUrl),t.waitUntil(self.registration.showNotification(e.title||"صلخد الذكي",i))})),self.addEventListener("pushsubscriptionchange",(t=>{t.waitUntil((async()=>{try{const t=await self.registration.pushManager.subscribe({userVisibleOnly:!0,applicationServerKey:urlBase64ToUint8ArraySW(VAPID_PUBLIC_KEY)}),e=t?t.toJSON():null;if(e&&e.endpoint&&e.keys){const t="dev_"+e.endpoint.slice(-24).replace(/[^a-zA-Z0-9_-]/g,"");await fetch(`${FIREBASE_DB_URL}/salkhad_v4/push_subs/${t}.json`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({endpoint:e.endpoint,keys:e.keys,updatedAt:Date.now()})})}}catch(t){}})())})),self.addEventListener("notificationclick",(t=>{t.notification.close();const e=t.notification.data&&t.notification.data.url?t.notification.data.url:"./";t.waitUntil((async()=>{const t=await clients.matchAll({type:"window",includeUncontrolled:!0});for(const n of t)if(n.url.includes("salkhad-smart")&&"focus"in n){try{"navigate"in n&&e&&"./"!==e&&await n.navigate(e)}catch(t){}return n.focus()}if(clients.openWindow)return clients.openWindow(e||"./")})())}));
+const CACHE_NAME = 'salkhad-smart-v8.6.15-secure';
+const FONT_CACHE = 'salkhad-fonts-v1';
+const FIREBASE_DB_URL = 'https://salkhad-smart-default-rtdb.firebaseio.com';
+const VAPID_PUBLIC_KEY = 'BMAARWfjgneNKBFExuCRPCh7EUylGllg3GwF1Z4mXUZ7GOOGzAfIvD4AMMkaL6UPJrNAEmuoHcLBenom7fp37E4';
+const ASSETS = ['./', './index.html', './tailwind.min.css?v=8.6.15', './styles.css?v=8.6.15', './app.js?v=8.6.15', './manifest.json', './icon-192.png?v=8.6.15', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png?v=8.6.15', './apple-touch-icon.png?v=8.6.15', './menyar-logo.png', './welcome-mascot.png?v=8.6.15', './moj-logo.png?v=8.6.15', './moj-logo.png'];
+
+function urlBase64ToUint8ArraySW(base64String) {
+  const padding = '='.repeat((4 - base64String.length % 4) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const rawData = atob(base64);
+  const out = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; ++i) out[i] = rawData.charCodeAt(i);
+  return out;
+}
+
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE_NAME).then((c) => Promise.all(ASSETS.map((url) => c.add(url).catch(() => {})))));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME && k !== FONT_CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (e) => {
+  const url = e.request.url;
+  if (e.request.method !== 'GET' || url.includes('firebaseio.com') || url.includes('identitytoolkit') || url.includes('securetoken') || url.includes('workers.dev') || url.includes('open-meteo.com') || url.includes('wttr.in')) return;
+  if (!url.startsWith(self.location.origin) && !url.includes('fonts.googleapis.com') && !url.includes('fonts.gstatic.com')) return;
+  if (url.includes('fonts.googleapis.com') || url.includes('fonts.gstatic.com')) {
+    e.respondWith(caches.open(FONT_CACHE).then((cache) => cache.match(e.request).then((cached) => cached || fetch(e.request).then((res) => { if (res && res.ok && res.status === 200) { cache.put(e.request, res.clone()).catch(() => {}); } return res; }))));
+    return;
+  }
+  e.respondWith(
+    fetch(e.request)
+      .then((r) => {
+        if (r && r.ok && r.status === 200) {
+          const cp = r.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(e.request, cp)).catch(() => {});
+        }
+        return r;
+      })
+      .catch(() => caches.match(e.request).then((r) => r || (e.request.mode === 'navigate' ? caches.match('./index.html') : new Response('', { status: 503 }))))
+  );
+});
+
+function makeNotifTag(title, body) {
+    const s = String(title || '').trim() + '|' + String(body || '').trim();
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+    }
+    return 'salkhad-n-' + (h >>> 0).toString(36);
+}
+
+self.addEventListener('push', (e) => {
+  let data = { title: 'صلخد الذكي', body: 'لديك تنبيه جديد', isEmergency: false, imageUrl: '', url: './' };
+  try {
+    if (e.data) data = Object.assign(data, e.data.json());
+  } catch (err) {
+    if (e.data) data.body = e.data.text();
+  }
+  const targetUrl = (typeof data.url === 'string' && (data.url.startsWith('https://salkhad-smart.github.io/') || data.url.startsWith('./'))) ? data.url : './';
+  const opts = {
+    body: data.body || '',
+    icon: './icon-192.png',
+    badge: './icon-192.png',
+    dir: 'rtl',
+    lang: 'ar',
+    silent: false,
+    requireInteraction: Boolean(data.isEmergency),
+    timestamp: Date.now(),
+    vibrate: data.isEmergency ? [300, 100, 300, 100, 300] : [200, 80, 200],
+    tag: makeNotifTag(data.title || '', data.body || ''),
+    renotify: false,
+    data: { url: targetUrl }
+  };
+  if (typeof data.imageUrl === 'string' && data.imageUrl.startsWith('https://')) {
+    opts.image = data.imageUrl;
+  }
+  e.waitUntil(self.registration.showNotification(data.title || 'صلخد الذكي', opts));
+});
+
+self.addEventListener('pushsubscriptionchange', (e) => {
+  e.waitUntil((async () => {
+    try {
+      const sub = await self.registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8ArraySW(VAPID_PUBLIC_KEY)
+      });
+      const subJson = sub ? sub.toJSON() : null;
+      if (subJson && subJson.endpoint && subJson.keys) {
+        const devKey = 'dev_' + subJson.endpoint.slice(-24).replace(/[^a-zA-Z0-9_-]/g, '');
+        await fetch(`${FIREBASE_DB_URL}/salkhad_v4/push_subs/${devKey}.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint: subJson.endpoint, keys: subJson.keys, updatedAt: Date.now() })
+        });
+      }
+    } catch (err) {}
+  })());
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const targetUrl = (e.notification.data && e.notification.data.url) ? e.notification.data.url : './';
+  e.waitUntil((async () => {
+    const list = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of list) {
+      if (c.url.includes('salkhad-smart') && 'focus' in c) {
+        try {
+          if ('navigate' in c && targetUrl && targetUrl !== './') await c.navigate(targetUrl);
+        } catch (err) {}
+        return c.focus();
+      }
+    }
+    if (clients.openWindow) return clients.openWindow(targetUrl || './');
+  })());
+});

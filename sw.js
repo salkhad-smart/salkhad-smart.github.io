@@ -1,8 +1,8 @@
-const CACHE_NAME = 'salkhad-smart-v8.6.15-secure';
+const CACHE_NAME = 'salkhad-smart-v8.6.18-secure';
 const FONT_CACHE = 'salkhad-fonts-v1';
 const FIREBASE_DB_URL = 'https://salkhad-smart-default-rtdb.firebaseio.com';
 const VAPID_PUBLIC_KEY = 'BMAARWfjgneNKBFExuCRPCh7EUylGllg3GwF1Z4mXUZ7GOOGzAfIvD4AMMkaL6UPJrNAEmuoHcLBenom7fp37E4';
-const ASSETS = ['./', './index.html', './tailwind.min.css?v=8.6.15', './styles.css?v=8.6.15', './app.js?v=8.6.15', './manifest.json', './icon-192.png?v=8.6.15', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png?v=8.6.15', './apple-touch-icon.png?v=8.6.15', './menyar-logo.png', './welcome-mascot.png?v=8.6.15', './moj-logo.png?v=8.6.15', './moj-logo.png'];
+const ASSETS = ['./', './index.html', './tailwind.min.css?v=8.6.18', './styles.css?v=8.6.18', './app.js?v=8.6.18', './manifest.json', './icon-192.png?v=8.6.18', './icon-192.png', './icon-512.png', './icon-192-maskable.png', './icon-512-maskable.png', './favicon.png?v=8.6.18', './apple-touch-icon.png?v=8.6.18', './menyar-logo.png', './welcome-mascot.png?v=8.6.18', './salouhi-peek.png?v=8.6.18', './moj-logo.png?v=8.6.18', './moj-logo.png'];
 
 function urlBase64ToUint8ArraySW(base64String) {
   const padding = '='.repeat((4 - base64String.length % 4) % 4);

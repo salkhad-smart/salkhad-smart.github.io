@@ -1,0 +1,2012 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0F4C81">
+  <title>Menyar Phone — المتجر الذكي (v7)</title>
+  <link rel="manifest" href="./manifest.json?v=7.0.0">
+  <link rel="icon" href="./icon-192.png?v=7.0.0">
+  <link rel="apple-touch-icon" href="./icon-192.png?v=7.0.0">
+  <style>
+    :root {
+      --primary: #0F4C81;
+      --primary-deep: #082B4B;
+      --accent: #2563EB;
+      --sky-soft: #E0F2FE;
+      --surface: #FFFFFF;
+      --bg: #F3F6FB;
+      --surface-soft: #F1F6FC;
+      --text: #0F172A;
+      --text-muted: #475569;
+      --border: #D2DCE8;
+      --ok-bg: #DCFCE7;
+      --ok-text: #14532D;
+      --warn-bg: #FEF3C7;
+      --warn-text: #78350F;
+      --sold-bg: #E2E8F0;
+      --sold-text: #334155;
+      --err-bg: #FFDAD6;
+      --err-text: #410002;
+      --wa: #16A34A;
+      --wa-dark: #15803D;
+      --radius: 10px;
+      --radius-md: 14px;
+      --radius-lg: 18px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html {
+      overflow-x: clip;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overscroll-behavior-y: contain;
+    }
+    body { min-height: 100vh; display: flex; flex-direction: column; line-height: 1.5; }
+    [hidden] { display: none !important; }
+    button, input, select, textarea { font: inherit; }
+    a { color: inherit; text-decoration: none; }
+    svg.ico { width: 16px; height: 16px; flex-shrink: 0; vertical-align: middle; }
+    svg.ico-lg { width: 22px; height: 22px; flex-shrink: 0; }
+
+    /* Announcement Strip (Feature 8) */
+    .announce-bar {
+      background: #FEF3C7;
+      color: #78350F;
+      border-bottom: 1px solid #FDE68A;
+      padding: 7px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .announce-inner {
+      max-width: 1000px; margin: 0 auto;
+      display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap;
+    }
+
+    /* Topbar */
+    .topbar {
+      background: linear-gradient(135deg, #082B4B 0%, #0F4C81 55%, #1D4ED8 100%);
+      color: #FFF;
+      padding: 16px 16px 26px;
+      position: relative;
+    }
+    .container { max-width: 1000px; margin: 0 auto; width: 100%; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .logo {
+      width: 46px; height: 46px; border-radius: 13px;
+      background: #FFF; color: var(--primary);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 20px; flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+      border: 2px solid #DBEAFE;
+    }
+    .brand h1 { font-size: 21px; font-weight: 800; letter-spacing: -0.2px; line-height: 1.2; }
+    .brand small { display: block; font-size: 12px; color: #DBEAFE; margin-top: 2px; }
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .badge-trust {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: rgba(255,255,255,0.14);
+      color: #FFF;
+      border: 1px solid rgba(255,255,255,0.28);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .currency-toggle {
+      display: inline-flex; align-items: center;
+      background: rgba(8,43,75,0.55);
+      border: 1px solid rgba(255,255,255,0.28);
+      border-radius: 999px;
+      padding: 2px;
+    }
+    .curr-btn {
+      background: transparent; color: #DBEAFE; border: none;
+      padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .curr-btn.active { background: #FFF; color: var(--primary-deep); }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 9px 14px; border-radius: var(--radius);
+      border: 1px solid var(--primary); background: var(--primary); color: #FFF;
+      font-size: 13px; font-weight: 700; cursor: pointer;
+    }
+    .btn:hover { background: var(--accent); border-color: var(--accent); }
+    .btn-light { background: #FFF; color: var(--primary); border-color: #FFF; }
+    .btn-light:hover { background: #EFF6FF; }
+    .btn-secondary { background: #FFF; color: var(--text); border-color: var(--border); }
+    .btn-secondary:hover { background: var(--surface-soft); }
+    .btn-wa { background: var(--wa); border-color: var(--wa-dark); color: #FFF; }
+    .btn-wa:hover { background: var(--wa-dark); }
+    .btn-compare { background: #EFF6FF; border-color: #93C5FD; color: var(--primary); padding: 7px 10px; font-size: 12px; }
+    .btn-compare.selected { background: var(--accent); border-color: var(--accent); color: #FFF; }
+    .btn-post { background: #EEF2FF; border-color: #A5B4FC; color: #3730A3; padding: 6px 10px; font-size: 12px; }
+    .btn-disabled { background: var(--sold-bg); color: var(--sold-text); border-color: var(--border); cursor: not-allowed; }
+    .cart-pill {
+      position: relative;
+      background: #FFF; color: var(--primary-deep); border: 1px solid #FFF;
+      border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 800;
+      display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    }
+    .cart-count {
+      background: var(--wa); color: #FFF; border-radius: 999px;
+      padding: 1px 7px; font-size: 11px; font-weight: 800;
+    }
+
+    /* Search */
+    .search-box { margin-top: 14px; position: relative; }
+    .search-icon {
+      position: absolute; right: 13px; top: 50%; transform: translateY(-50%);
+      color: var(--text-muted); pointer-events: none;
+    }
+    .search-input {
+      width: 100%; padding: 11px 38px 11px 14px; border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.25); background: #FFF;
+      color: var(--text); font-size: 14px;
+      box-shadow: 0 6px 16px rgba(8,43,75,0.16);
+    }
+
+    /* Hero Trust Bar */
+    .hero-strip {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      margin: -14px auto 18px; position: relative; z-index: 2;
+      max-width: 1000px; padding: 0 16px;
+    }
+    .hero-stat {
+      background: #FFF; border: 1px solid var(--border); border-radius: var(--radius-md);
+      padding: 10px 8px; text-align: center;
+      box-shadow: 0 3px 10px rgba(15,23,42,0.05);
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+    }
+    .hero-stat strong { font-size: 13px; color: var(--primary-deep); }
+    .hero-stat span { font-size: 11px; color: var(--text-muted); }
+
+    main { flex: 1; padding: 0 16px 86px; }
+
+    /* Advisor Banner (Feature 5) */
+    .advisor-box {
+      background: #FFF; border: 1.5px solid #BFDBFE; border-radius: var(--radius-md);
+      padding: 14px; margin-bottom: 18px;
+      box-shadow: 0 3px 10px rgba(15,76,129,0.06);
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .advisor-results {
+      display: grid; grid-template-columns: 1fr; gap: 8px;
+    }
+    @media (min-width: 600px) { .advisor-results { grid-template-columns: repeat(3, 1fr); } }
+    .adv-item {
+      background: var(--surface-soft); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 10px; cursor: pointer;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .adv-item:hover { border-color: var(--accent); }
+
+    /* Featured */
+    .featured-section { margin-bottom: 20px; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+    .section-head h2 { font-size: 16px; font-weight: 800; color: var(--primary-deep); display: inline-flex; align-items: center; gap: 6px; }
+    .section-head span { font-size: 12px; color: var(--text-muted); }
+    .featured-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    @media (min-width: 680px) { .featured-grid { grid-template-columns: repeat(3, 1fr); } }
+    .feat-card {
+      background: linear-gradient(135deg, #FFFFFF 0%, #EDF5FF 100%);
+      border: 1.5px solid #BFDBFE; border-radius: var(--radius-md);
+      padding: 12px; cursor: pointer;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 8px;
+    }
+    .feat-badge { align-self: flex-start; background: var(--primary); color: #FFF; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+    .feat-name { font-size: 13px; font-weight: 800; color: var(--text); word-break: break-word; }
+    .feat-price { font-size: 15px; font-weight: 800; color: var(--accent); direction: ltr; text-align: right; }
+
+    /* Filters */
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .chip { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: #FFF; color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; }
+    .chip.active { background: var(--primary); color: #FFF; border-color: var(--primary); }
+    .smart-toolbar {
+      background: #FFF; border: 1px solid var(--border); border-radius: var(--radius-md);
+      padding: 10px 12px; margin-bottom: 14px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .budget-pills { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .budget-btn { padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-soft); color: var(--text-muted); font-size: 11px; font-weight: 700; cursor: pointer; }
+    .budget-btn.active { background: var(--accent); border-color: var(--accent); color: #FFF; }
+    .sort-select { padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); background: #FFF; color: var(--text); font-size: 12px; font-weight: 700; }
+    .meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; color: var(--text-muted); }
+
+    /* Product Cards */
+    .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    @media (min-width: 680px) { .grid { grid-template-columns: repeat(3, 1fr); gap: 14px; } }
+    .card {
+      background: #FFF; border: 1px solid var(--border); border-radius: var(--radius-md);
+      padding: 12px; display: flex; flex-direction: column; justify-content: space-between;
+      gap: 10px; min-width: 0; box-shadow: 0 2px 8px rgba(15,23,42,0.04);
+    }
+    .thumb {
+      aspect-ratio: 4/3; background: linear-gradient(145deg, #EEF5FF 0%, #DCEBFE 100%);
+      border: 1px solid #DBEAFE; border-radius: var(--radius);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 6px; overflow: hidden; cursor: pointer; color: var(--primary);
+      font-size: 12px; font-weight: 700; padding: 8px; text-align: center; position: relative;
+    }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .thumb-tag { position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+    .badge { padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; display: inline-block; }
+    .b-new { background: var(--ok-bg); color: var(--ok-text); }
+    .b-used { background: var(--warn-bg); color: var(--warn-text); }
+    .b-sold { background: var(--sold-bg); color: var(--sold-text); }
+    .b-auto { background: var(--sky-soft); color: #0369A1; border: 1px solid #BAE6FD; }
+    .b-bat { background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; }
+    .b-war { background: #EFF6FF; color: #1E40AF; border: 1px solid #BFDBFE; }
+    .price-box { display: flex; flex-direction: column; align-items: flex-end; }
+    .price { font-size: 16px; font-weight: 800; color: var(--primary); direction: ltr; line-height: 1.2; }
+    .price-sub { font-size: 10px; color: var(--text-muted); direction: ltr; }
+    .price.sold { color: #64748B; text-decoration: line-through; }
+    .title { font-size: 14px; font-weight: 800; cursor: pointer; word-break: break-word; color: var(--text); line-height: 1.35; }
+    .card-specs-mini { display: flex; flex-wrap: wrap; gap: 4px; }
+    .mini-pill { background: var(--surface-soft); border: 1px solid #E2E8F0; color: var(--text-muted); border-radius: 6px; padding: 2px 6px; font-size: 11px; font-weight: 600; }
+    .card-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+    .card-actions .btn-wa { flex: 1; padding: 7px 8px; font-size: 12px; }
+
+    /* Trade-in & Shop Info (Feature 10) */
+    .tradein-card {
+      margin-top: 22px;
+      background: linear-gradient(135deg, #082B4B 0%, #0F4C81 65%, #1D4ED8 100%);
+      color: #FFF; border-radius: var(--radius-lg); padding: 18px;
+      display: flex; flex-direction: column; gap: 14px;
+    }
+    .tradein-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .tradein-head h3 { font-size: 18px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .tradein-head p { font-size: 13px; color: #DBEAFE; margin-top: 3px; }
+    .tradein-form { background: #FFF; color: var(--text); border-radius: var(--radius-md); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+
+    .shop-info-card {
+      margin-top: 20px; background: #FFF; border: 1px solid var(--border);
+      border-radius: var(--radius-lg); padding: 18px;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .info-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 640px) { .info-grid { grid-template-columns: repeat(3, 1fr); } }
+    .info-tile {
+      background: var(--surface-soft); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 12px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .info-tile small { font-size: 11px; color: var(--text-muted); font-weight: 700; }
+    .info-tile strong { font-size: 13px; color: var(--text); }
+
+    /* Compare & Panels */
+    .compare-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+      background: var(--primary-deep); color: #FFF;
+      padding: 10px 16px; border-top: 2px solid var(--accent);
+    }
+    .compare-bar-inner { max-width: 1000px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .compare-table { width: 100%; border-collapse: collapse; background: #FFF; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
+    .compare-table th, .compare-table td { padding: 10px 12px; border: 1px solid var(--border); text-align: right; font-size: 13px; vertical-align: top; word-break: break-word; }
+    .compare-table th { background: var(--surface-soft); color: var(--primary-deep); font-weight: 800; }
+    .compare-table td.lbl { background: #F8FAFC; font-weight: 700; color: var(--text-muted); width: 28%; }
+
+    .panel { max-width: 760px; margin: 0 auto; background: #FFF; border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .section-card { background: var(--surface-soft); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .admin-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    @media (min-width: 600px) { .admin-stats { grid-template-columns: repeat(4, 1fr); } }
+    .stat-tile { background: #FFF; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; text-align: center; }
+    .stat-tile strong { display: block; font-size: 18px; color: var(--primary); direction: ltr; }
+    .stat-tile span { font-size: 11px; color: var(--text-muted); font-weight: 700; }
+    .grid-2 { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 600px) { .grid-2 { grid-template-columns: repeat(2, 1fr); } }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 13px; font-weight: 700; color: var(--text); }
+    .field input, .field select, .field textarea { width: 100%; padding: 9px 11px; border-radius: var(--radius); border: 1px solid var(--border); background: #FFF; color: var(--text); font-size: 14px; }
+    .spec-box { background: #FFF; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: flex; align-items: flex-start; gap: 10px; }
+    .spec-ico { width: 32px; height: 32px; border-radius: 8px; background: var(--surface-soft); color: var(--primary); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .spec-box small { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
+    .spec-box strong { font-size: 13px; word-break: break-word; color: var(--text); }
+    .banner { padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--border); font-size: 13px; font-weight: 700; }
+    .b-info { background: #EAF1FF; color: #001C37; }
+    .b-ok { background: var(--ok-bg); color: var(--ok-text); }
+    .b-err { background: var(--err-bg); color: var(--err-text); }
+    .suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .sug-btn { padding: 4px 10px; border-radius: 999px; border: 1px solid #93C5FD; background: #EFF6FF; color: var(--primary); font-size: 12px; font-weight: 700; cursor: pointer; }
+    .inv-row { background: #FFF; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .inv-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+    .inv-actions input { width: 90px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); direction: ltr; }
+
+    /* Cart Item Row */
+    .cart-row {
+      background: var(--surface-soft); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 10px 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+
+    .toast {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+      z-index: 99; background: #0F172A; color: #FFF;
+      padding: 10px 18px; border-radius: 999px; font-size: 13px; font-weight: 700;
+      box-shadow: 0 6px 20px rgba(15,23,42,0.28);
+      max-width: 90vw; text-align: center;
+    }
+
+    
+    /* MOJ Tech Official Footer */
+    .moj-footer {
+      background: #0A0F1A;
+      color: #FFFFFF;
+      border-top: 2px solid #D4AF37;
+      padding: 18px 16px;
+      margin-top: 24px;
+    }
+    .moj-footer-inner {
+      max-width: 1000px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .moj-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .moj-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: #111827;
+      border: 1.5px solid #D4AF37;
+      color: #D4AF37;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 13px;
+      flex-shrink: 0;
+      letter-spacing: 0.5px;
+    }
+    .moj-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .moj-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: #FFFFFF;
+      word-break: break-word;
+    }
+    .moj-title span {
+      color: #D4AF37;
+    }
+    .moj-sub {
+      font-size: 11px;
+      color: #CBD5E1;
+      word-break: break-word;
+    }
+    .moj-verify-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #111827;
+      color: #D4AF37;
+      border: 1px solid #D4AF37;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .moj-verify-btn:hover {
+      background: #D4AF37;
+      color: #0A0F1A;
+    }
+
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <!-- Feature 8: Top Announcement Bar -->
+  <div id="announce-bar" class="announce-bar">
+    <div class="announce-inner">
+      <span id="announce-text">وصلت دفعة جديدة من الأجهزة الأصلية وإكسسوارات الشحن السريع — فحص كامل وكفالة المحل!</span>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="container">
+      <div class="row">
+        <div class="brand">
+          <div class="logo" aria-hidden="true">M</div>
+          <div>
+            <h1 dir="ltr">Menyar Phone</h1>
+            <small>موبايلات جديدة ومستعملة وإكسسوارات أصلية</small>
+          </div>
+        </div>
+        <div class="header-actions">
+          <div class="currency-toggle" role="group" aria-label="تبديل العملة">
+            <button type="button" class="curr-btn active" id="curr-usd-btn">$ دولار</button>
+            <button type="button" class="curr-btn" id="curr-syp-btn">ل.س</button>
+          </div>
+          <!-- Feature 1: WhatsApp Cart Button -->
+          <button type="button" class="cart-pill" id="open-cart-btn">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+            <span>السلة</span>
+            <span class="cart-count" id="cart-count">0</span>
+          </button>
+          <!-- Feature 9: PWA Install Button (shown when browser fires beforeinstallprompt) -->
+          <button type="button" class="btn btn-light" id="pwa-install-btn" hidden>تثبيت التطبيق</button>
+          <span class="badge-trust">8 سنوات خبرة</span>
+          <button type="button" class="btn btn-light" id="nav-admin-btn">
+            <span id="nav-admin-label">دخول الإدارة</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="search-box" id="search-box">
+        <span class="search-icon" aria-hidden="true">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+        </span>
+        <input type="search" id="search-input" class="search-input" placeholder="ابحث عن موبايل، تابلت، سبيكر، راوتر...">
+      </div>
+    </div>
+  </header>
+
+  <div class="hero-strip" id="hero-strip">
+    <div class="hero-stat"><strong>فحص كامل</strong><span>قبل التسليم</span></div>
+    <div class="hero-stat"><strong>كفالة المحل</strong><span>جديد ومستعمل</span></div>
+    <div class="hero-stat"><strong>استبدال فوري</strong><span>قيّم جهازك القديم</span></div>
+  </div>
+
+  <main class="container">
+    <!-- VIEW 1: Storefront -->
+    <section id="view-catalog">
+      <!-- Feature 5: Smart 3-Question Advisor ("شو بيناسبني؟") -->
+      <div class="advisor-box">
+        <div class="row">
+          <div>
+            <strong style="font-size:15px;color:var(--primary-deep);">شو بيناسبني؟ (مساعد اختيار سريع)</strong>
+            <div style="font-size:12px;color:var(--text-muted);">اختر ميزانيتك وأولويتك وبنرشّح لك أفضل الأجهزة المتوفرة حالياً.</div>
+          </div>
+          <button type="button" class="btn btn-secondary" id="toggle-advisor-btn" style="padding:6px 12px;font-size:12px;">جرّب المساعد</button>
+        </div>
+        <div id="advisor-body" hidden>
+          <div class="grid-2" style="margin-bottom:10px;">
+            <div class="field">
+              <label for="adv-budget">1. الميزانية القصوى ($)</label>
+              <select id="adv-budget">
+                <option value="150">تحت $150</option>
+                <option value="350" selected>حتى $350</option>
+                <option value="1500">مفتوحة (فئة عليا)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="adv-priority">2. شو أهم شي بالنسبة إلك؟</label>
+              <select id="adv-priority">
+                <option value="camera">تصوير وكاميرا قوية</option>
+                <option value="battery">بطارية وشاشة كبيرة</option>
+                <option value="performance">ألعاب وأداء عالي</option>
+              </select>
+            </div>
+          </div>
+          <div class="row" style="margin-bottom:10px;">
+            <div class="field" style="flex:1;min-width:180px;">
+              <label for="adv-cond">3. جديد ولا مستعمل؟</label>
+              <select id="adv-cond">
+                <option value="any">لا يهم (الكل)</option>
+                <option value="جديد">جديد فقط</option>
+                <option value="مستعمل">مستعمل نظيف</option>
+              </select>
+            </div>
+            <button type="button" class="btn" id="run-advisor-btn" style="align-self:flex-end;">رشّح لي أجهزة</button>
+          </div>
+          <div id="advisor-results" class="advisor-results"></div>
+        </div>
+      </div>
+
+      <!-- Featured -->
+      <div class="featured-section" id="featured-section">
+        <div class="section-head">
+          <h2>وصلنا حديثاً وعروض الأسبوع</h2>
+          <span>أجهزة مختارة</span>
+        </div>
+        <div class="featured-grid" id="featured-grid"></div>
+      </div>
+
+      <!-- Categories -->
+      <div class="chips" id="chips"></div>
+
+      <!-- Smart Budget & Sort Toolbar -->
+      <div class="smart-toolbar">
+        <div class="budget-pills" id="budget-pills">
+          <span style="font-size:12px;font-weight:700;color:var(--primary-deep);">الميزانية:</span>
+          <button type="button" class="budget-btn active" data-budget="all">الكل</button>
+          <button type="button" class="budget-btn" data-budget="under150">تحت $150</button>
+          <button type="button" class="budget-btn" data-budget="150to350">$150 – $350</button>
+          <button type="button" class="budget-btn" data-budget="over350">فئة عليا +$350</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <label for="sort-select" style="font-size:12px;font-weight:700;color:var(--text-muted);">ترتيب:</label>
+          <select id="sort-select" class="sort-select">
+            <option value="default">الأحدث أولاً</option>
+            <option value="price_asc">الأرخص أولاً</option>
+            <option value="price_desc">الأعلى سعراً</option>
+            <option value="used_only">المستعمل فقط</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="meta">
+        <span id="results-count">عرض 0 منتجات</span>
+        <span id="currency-note" style="color:var(--accent);font-weight:700;">الأسعار بالدولار ($)</span>
+      </div>
+
+      <div class="grid" id="grid"></div>
+      <div id="empty-state" class="panel" style="text-align:center;margin-top:14px;" hidden>
+        <strong>لا توجد منتجات مطابقة</strong>
+        <span style="font-size:13px;color:var(--text-muted);">جرّب اسماً آخر أو غيّر فلتر الميزانية والتصنيف.</span>
+      </div>
+
+      <!-- Trade-In -->
+      <section class="tradein-card" id="tradein-section">
+        <div class="tradein-head">
+          <div>
+            <h3>استبدل جهازك القديم بأحدث موديل</h3>
+            <p>ابعث لنا مواصفات جهازك الحالي وبنقيّم لك فرق السعر فوراً على واتساب.</p>
+          </div>
+          <button type="button" class="btn btn-light" id="toggle-tradein-btn">قيّم جهازك الآن</button>
+        </div>
+        <form id="tradein-form" class="tradein-form" hidden>
+          <div class="grid-2">
+            <div class="field">
+              <label for="ti-old-model">نوع جهازك الحالي</label>
+              <input id="ti-old-model" type="text" placeholder="مثال: iPhone 13 128GB" required>
+            </div>
+            <div class="field">
+              <label for="ti-old-cond">الحالة ونسبة البطارية</label>
+              <input id="ti-old-cond" type="text" placeholder="مثال: نظيف بدون فتح، بطارية 88%" required>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="ti-old-box">الكرتونة والأغراض</label>
+              <select id="ti-old-box">
+                <option value="مع الكرتونة والشاحن">مع الكرتونة والشاحن</option>
+                <option value="جهاز فقط بدون كرتونة">جهاز فقط بدون كرتونة</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="ti-target">الجهاز اللي بدك تستبدل عليه</label>
+              <select id="ti-target"></select>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-wa" style="padding:11px;">إرسال طلب التقييم عبر واتساب</button>
+        </form>
+      </section>
+
+      <!-- Feature 10: Shop Info, Hours & Map -->
+      <section class="shop-info-card" id="shop-info-section">
+        <div class="row">
+          <h3 style="font-size:16px;font-weight:800;color:var(--primary-deep);">معلومات المحل والتواصل</h3>
+          <span class="badge b-war">Menyar Phone</span>
+        </div>
+        <div class="info-grid">
+          <div class="info-tile">
+            <small>العنوان</small>
+            <strong id="shop-address-text">الشارع الرئيسي — بجانب الساحة العامة</strong>
+          </div>
+          <div class="info-tile">
+            <small>أوقات الدوام</small>
+            <strong id="shop-hours-text">يومياً من 10:00 صباحاً حتى 9:00 مساءً</strong>
+          </div>
+          <div class="info-tile">
+            <small>التواصل السريع</small>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">
+              <a id="shop-call-link" href="tel:+963900000000" class="btn btn-secondary" style="padding:5px 10px;font-size:12px;">اتصال مباشر</a>
+              <a id="shop-map-link" href="https://maps.google.com/?q=Salkhad" target="_blank" rel="noopener noreferrer" class="btn" style="padding:5px 10px;font-size:12px;">الموقع على الخريطة</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- VIEW 2: Product Detail -->
+    <section id="view-detail" hidden>
+      <div class="panel">
+        <div class="row">
+          <button type="button" class="btn btn-secondary" id="back-catalog-btn">← العودة للرئيسية</button>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            <!-- Feature 2: Direct Share Link -->
+            <button type="button" class="btn btn-secondary" id="detail-share-link-btn" style="padding:6px 10px;font-size:12px;">نسخ الرابط</button>
+            <button type="button" class="btn btn-post" id="detail-copy-post-btn">نسخ بوست</button>
+            <button type="button" class="btn btn-compare" id="detail-compare-btn">+ قارن</button>
+          </div>
+        </div>
+        <div class="thumb" id="detail-thumb" style="height:230px;cursor:default;"></div>
+        <div class="row">
+          <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+            <span id="detail-badge" class="badge b-new">جديد</span>
+            <span id="detail-bat-health" class="badge b-bat" hidden></span>
+            <span id="detail-warranty" class="badge b-war" hidden></span>
+          </div>
+          <div class="price-box">
+            <span id="detail-price" class="price">$0</span>
+            <span id="detail-price-sub" class="price-sub"></span>
+          </div>
+        </div>
+        <div>
+          <h2 id="detail-name" style="font-size:20px;font-weight:800;"></h2>
+          <p id="detail-desc" style="font-size:14px;color:var(--text-muted);margin-top:6px;"></p>
+        </div>
+        <div class="grid-2" id="detail-specs"></div>
+        <div class="grid-2">
+          <a id="detail-wa" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-wa" style="padding:12px;">اطلب عبر واتساب الآن</a>
+          <button type="button" class="btn" id="detail-add-cart-btn" style="padding:12px;">+ أضف للسلة المجمّعة</button>
+        </div>
+        <button type="button" class="btn btn-secondary" id="detail-tradein-btn" style="padding:10px;">استبدل جهازك بهذا الموديل</button>
+      </div>
+    </section>
+
+    <!-- VIEW 3: WhatsApp Cart (Feature 1) -->
+    <section id="view-cart" hidden>
+      <div class="panel">
+        <div class="row">
+          <h2 style="font-size:18px;font-weight:800;">سلة الطلبات المجمّعة</h2>
+          <button type="button" class="btn btn-secondary" id="cart-back-btn">← العودة للمتجر</button>
+        </div>
+        <div id="cart-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        <div id="cart-empty" style="text-align:center;padding:18px;color:var(--text-muted);" hidden>
+          السلة فارغة حالياً. أضف أي موبايل أو إكسسوار لطلبهم برسالة واتساب واحدة.
+        </div>
+        <div id="cart-summary" class="section-card" hidden>
+          <div class="row">
+            <strong>المجموع الكلي:</strong>
+            <div class="price-box">
+              <span id="cart-total-main" class="price">$0</span>
+              <span id="cart-total-sub" class="price-sub"></span>
+            </div>
+          </div>
+          <div class="grid-2">
+            <button type="button" class="btn btn-wa" id="cart-send-wa-btn" style="padding:12px;">إرسال الطلب المجمّع على واتساب</button>
+            <button type="button" class="btn btn-secondary" id="cart-clear-btn" style="padding:12px;">إفراغ السلة</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: Compare View -->
+    <section id="view-compare" hidden>
+      <div class="panel">
+        <div class="row">
+          <h2 style="font-size:18px;font-weight:800;">مقارنة سريعة بين جهازين</h2>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-secondary" id="clear-compare-btn" style="padding:6px 10px;font-size:12px;">مسح المقارنة</button>
+            <button type="button" class="btn btn-secondary" id="compare-back-btn">← العودة</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="compare-table" id="compare-table"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 5: Admin -->
+    <section id="view-admin" hidden>
+      <div class="panel">
+        <div class="row">
+          <h2 style="font-size:18px;font-weight:800;">إدارة Menyar Phone</h2>
+          <button type="button" class="btn btn-secondary" id="admin-back-btn">العودة للمتجر</button>
+        </div>
+
+        <div class="admin-stats" id="admin-stats"></div>
+
+        <!-- Feature 8: Announcement Bar Editor -->
+        <div class="section-card">
+          <strong style="font-size:14px;">شريط التنبيهات والعروض السريعة أعلى المتجر</strong>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <input id="announce-input" type="text" placeholder="اتركه فارغاً لإخفاء الشريط..." style="flex:1;min-width:200px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius);background:#FFF;">
+            <button type="button" class="btn" id="save-announce-btn">حفظ التنبيه</button>
+          </div>
+        </div>
+
+        <!-- Exchange Rate Control -->
+        <div class="section-card">
+          <div class="row">
+            <strong style="font-size:14px;">سعر الصرف اليومي ($ / ل.س)</strong>
+            <span class="badge b-auto" id="rate-preview-badge">1$ = 11,500 ل.س</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+            <input id="fx-rate-input" type="number" min="100" step="50" value="11500" dir="ltr" style="width:150px;padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius);background:#FFF;">
+            <button type="button" class="btn" id="save-fx-btn">تحديث سعر الصرف</button>
+          </div>
+        </div>
+
+        <!-- Admin Auth -->
+        <div class="section-card">
+          <div class="row">
+            <strong style="font-size:14px;">دخول الإدارة (إيميل + كلمة سر)</strong>
+            <span id="auth-mode-badge" class="badge b-used">وضع ما قبل الربط</span>
+          </div>
+          <p id="auth-hint" style="font-size:12px;color:var(--text-muted);"></p>
+          <form id="auth-form" class="grid-2">
+            <div class="field">
+              <label for="admin-email">البريد الإلكتروني للإدارة</label>
+              <input id="admin-email" type="email" autocomplete="username" placeholder="admin@menyarphone.local" required>
+            </div>
+            <div class="field">
+              <label for="admin-pass">كلمة السر</label>
+              <input id="admin-pass" type="password" autocomplete="current-password" placeholder="••••••••" required>
+            </div>
+            <div style="grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <button type="submit" class="btn" id="auth-submit-btn">تسجيل الدخول</button>
+              <span id="auth-status" style="font-size:12px;font-weight:700;"></span>
+            </div>
+          </form>
+        </div>
+
+        <!-- Add Product + Feature 7 (Save new model to SPECS_DB) -->
+        <form id="product-form" class="section-card">
+          <div class="row">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:14px;">إضافة منتج (ملء تلقائي فوري)</strong>
+              <span id="autofill-badge" class="badge b-auto" hidden>تمت التعبئة تلقائياً</span>
+            </div>
+            <button type="button" class="btn btn-secondary" id="toggle-manual-btn" style="padding:5px 10px;font-size:12px;">إظهار/إخفاء الحقول اليدوية</button>
+          </div>
+
+          <div class="field">
+            <label for="p-name">اسم الجهاز أو الموديل</label>
+            <input id="p-name" type="text" placeholder="ابدأ الكتابة ليتم ملء المواصفات فوراً..." required>
+            <div id="suggestions" class="suggestions"></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="p-cat">التصنيف</label>
+              <select id="p-cat">
+                <option value="موبايلات جديدة">موبايلات جديدة</option>
+                <option value="مستعملة">مستعملة</option>
+                <option value="تابلت">تابلت</option>
+                <option value="إكسسوارات">إكسسوارات</option>
+                <option value="سبيكرات">سبيكرات</option>
+                <option value="راوترات">راوترات</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="p-price">السعر ($)</label>
+              <input id="p-price" type="number" min="1" dir="ltr" placeholder="مثلاً: 890" required>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="p-cond">الحالة</label>
+              <select id="p-cond">
+                <option value="جديد">جديد</option>
+                <option value="مستعمل">مستعمل</option>
+                <option value="تم البيع">تم البيع</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="p-image">صورة المنتج (ضغط تلقائي تحت 256KB)</label>
+              <input id="p-image" type="file" accept="image/*">
+              <small id="img-info" style="font-size:11px;color:var(--text-muted);">لم يتم اختيار صورة</small>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="p-bat-health">نسبة البطارية (للمستعمل اختياري)</label>
+              <input id="p-bat-health" type="text" placeholder="مثلاً: بطارية 91%">
+            </div>
+            <div class="field">
+              <label for="p-warranty">الكفالة / النظافة (اختياري)</label>
+              <input id="p-warranty" type="text" placeholder="مثلاً: كفالة شهر · نظافة 98%">
+            </div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:14px;">
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer;">
+              <input type="checkbox" id="p-featured">
+              <span>إظهار في «وصلنا حديثاً»</span>
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;cursor:pointer;">
+              <input type="checkbox" id="p-save-to-dict" checked>
+              <span>حفظ الموديل في القاموس للملء التلقائي لاحقاً</span>
+            </label>
+          </div>
+
+          <div id="device-specs-fields" class="grid-2">
+            <div class="field"><label for="s-screen">الشاشة</label><input id="s-screen" type="text" placeholder="6.9&quot; Dynamic AMOLED 2X"></div>
+            <div class="field"><label for="s-cpu">المعالج</label><input id="s-cpu" type="text" placeholder="Snapdragon 8 Elite"></div>
+            <div class="field"><label for="s-ram">الرام</label><input id="s-ram" type="text" placeholder="12 GB"></div>
+            <div class="field"><label for="s-storage">التخزين</label><input id="s-storage" type="text" placeholder="256 / 512 GB"></div>
+            <div class="field"><label for="s-cam">الكاميرا</label><input id="s-cam" type="text" placeholder="200 MP + 50 MP"></div>
+            <div class="field"><label for="s-bat">البطارية وسرعة الشحن</label><input id="s-bat" type="text" placeholder="5000 mAh · 45W"></div>
+          </div>
+
+          <div class="field">
+            <label for="p-desc">وصف قصير</label>
+            <textarea id="p-desc" rows="2" placeholder="يُملأ تلقائياً ويمكن تعديله"></textarea>
+          </div>
+
+          <button type="submit" class="btn" id="save-product-btn" style="padding:11px;">حفظ ونشر في المتجر</button>
+          <div id="banner-saving" class="banner b-info" hidden>جاري الحفظ وتأكيد السيرفر...</div>
+          <div id="banner-ok" class="banner b-ok" hidden></div>
+          <div id="banner-err" class="banner b-err" hidden></div>
+        </form>
+
+        <!-- Inventory -->
+        <div class="section-card">
+          <strong style="font-size:14px;">المخزون الحالي (تعديل السعر / تمييز / توليد بوست / تم البيع)</strong>
+          <div id="inventory-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+
+        <!-- Export JSON -->
+        <div class="section-card">
+          <div class="row">
+            <strong style="font-size:13px;">ملف products.json (يتضمن المنتجات والقاموس والتنبيه)</strong>
+            <button type="button" class="btn btn-secondary" id="copy-json-btn" style="padding:5px 10px;font-size:12px;">نسخ JSON</button>
+          </div>
+          <textarea id="json-output" rows="5" dir="ltr" readonly style="width:100%;font-family:monospace;font-size:12px;padding:8px;border:1px solid var(--border);border-radius:var(--radius);background:#FFF;"></textarea>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="compare-bar" id="compare-bar" hidden>
+    <div class="compare-bar-inner">
+      <span id="compare-bar-text" style="font-size:13px;font-weight:700;"></span>
+      <div style="display:flex;gap:8px;">
+        <button type="button" class="btn btn-light" id="open-compare-btn" style="padding:6px 12px;font-size:12px;">عرض المقارنة</button>
+        <button type="button" class="btn btn-secondary" id="bar-clear-compare-btn" style="padding:6px 10px;font-size:12px;">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="moj-footer">
+    <div class="moj-footer-inner">
+      <div class="moj-brand">
+        <div class="moj-mark" dir="ltr" aria-hidden="true">MOJ</div>
+        <div class="moj-text">
+          <div class="moj-title">تطوير وتشغيل <span>MOJ Tech (مَوْج تِك)</span></div>
+          <div class="moj-sub">مبادرة آل حسين جمّول للحلول الذكية · Menyar Phone</div>
+        </div>
+      </div>
+      <a href="https://moj-tech.github.io" target="_blank" rel="noopener noreferrer" class="moj-verify-btn">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z"/><path d="M9 12l2 2 4-4"/></svg>
+        <span>منصة موثّقة · moj-tech.github.io</span>
+      </a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var WHATSAPP = '963900000000';
+      var API_BASE_URL = ''; // ضع رابط Cloudflare Worker هنا مثل: https://menyar-phone-api.xxxx.workers.dev
+      var adminToken = '';
+      var MAX_IMAGE_BYTES = 256 * 1024;
+      var CATEGORIES = ['الكل', 'موبايلات جديدة', 'مستعملة', 'تابلت', 'إكسسوارات', 'سبيكرات', 'راوترات'];
+
+      var DEFAULT_SPECS_DB = [
+        { match: 'samsung galaxy s25 ultra', aliases: ['s25 ultra', 's25ultra', 'galaxy s25', 'galaxys 25'], cat: 'موبايلات جديدة', screen: '6.9" Dynamic LTPO AMOLED 2X 120Hz', cpu: 'Snapdragon 8 Elite', ram: '12 GB', storage: '256 / 512 GB', cam: '200 MP + 50 MP + 50 MP + 10 MP', bat: '5000 mAh · شحن سريع 45W', desc: 'أقوى فئة من سامسونج بشاشة كبيرة وقلم S Pen وكاميرا 200 ميجابكسل.' },
+        { match: 'samsung galaxy s24 ultra', aliases: ['s24 ultra', 's24ultra', 'galaxy s24'], cat: 'موبايلات جديدة', screen: '6.8" Dynamic LTPO AMOLED 2X 120Hz', cpu: 'Snapdragon 8 Gen 3', ram: '12 GB', storage: '256 / 512 GB', cam: '200 MP + 50 MP + 12 MP + 10 MP', bat: '5000 mAh · 45W', desc: 'هيكل تيتانيوم وشاشة مسطحة وأداء قوي جداً للتصوير والألعاب.' },
+        { match: 'samsung galaxy a56', aliases: ['a56', 'galaxy a56'], cat: 'موبايلات جديدة', screen: '6.7" Super AMOLED 120Hz', cpu: 'Exynos 1580', ram: '8 GB', storage: '256 GB', cam: '50 MP + 12 MP + 5 MP', bat: '5000 mAh · 45W', desc: 'فئة متوسطة قوية من سامسونج بشاشة ممتازة وشحن سريع.' },
+        { match: 'samsung galaxy a55', aliases: ['a55', 'galaxy a55'], cat: 'موبايلات جديدة', screen: '6.6" Super AMOLED 120Hz', cpu: 'Exynos 1480', ram: '8 GB', storage: '128 / 256 GB', cam: '50 MP + 12 MP + 5 MP', bat: '5000 mAh · 25W', desc: 'جهاز عملي بإطار ألمنيوم ومقاومة للماء والغبار.' },
+        { match: 'samsung galaxy a16', aliases: ['a16', 'galaxy a16'], cat: 'موبايلات جديدة', screen: '6.7" Super AMOLED 90Hz', cpu: 'Helio G99 / Exynos 1330', ram: '4 / 6 / 8 GB', storage: '128 / 256 GB', cam: '50 MP + 5 MP + 2 MP', bat: '5000 mAh · 25W', desc: 'خيار اقتصادي ممتاز بشاشة AMOLED وبطارية تدوم طوال اليوم.' },
+        { match: 'iphone 16 pro max', aliases: ['16 pro max', 'iphone16pm'], cat: 'موبايلات جديدة', screen: '6.9" Super Retina XDR OLED 120Hz', cpu: 'Apple A18 Pro', ram: '8 GB', storage: '256 / 512 GB', cam: '48 MP + 48 MP + 12 MP', bat: '4685 mAh · شحن سريع 25W+', desc: 'أعلى فئة من آبل مع بطارية ممتازة وكاميرات احترافية.' },
+        { match: 'iphone 15 pro max', aliases: ['15 pro max', 'iphone15pm'], cat: 'مستعملة', screen: '6.7" Super Retina XDR OLED 120Hz', cpu: 'Apple A17 Pro', ram: '8 GB', storage: '256 / 512 GB', cam: '48 MP + 12 MP + 12 MP', bat: '4441 mAh · USB-C', desc: 'تيتانيوم خفيف الوزن مع منفذ USB-C وعدسة تقريب 5x.' },
+        { match: 'iphone 15 pro', aliases: ['15 pro', 'iphone15p'], cat: 'مستعملة', screen: '6.1" Super Retina XDR OLED 120Hz', cpu: 'Apple A17 Pro', ram: '8 GB', storage: '128 / 256 GB', cam: '48 MP + 12 MP + 12 MP', bat: '3274 mAh · USB-C', desc: 'حجم مدمج وأداء قوي مع فحص كامل من المحل.' },
+        { match: 'iphone 14', aliases: ['iphone14'], cat: 'مستعملة', screen: '6.1" Super Retina XDR OLED', cpu: 'Apple A15 Bionic', ram: '6 GB', storage: '128 / 256 GB', cam: '12 MP Dual', bat: '3279 mAh · 20W', desc: 'آيفون مفحوص من المحل مع ثبات ممتاز في الأداء.' },
+        { match: 'redmi note 15 pro', aliases: ['note 15 pro', 'redmi15pro'], cat: 'موبايلات جديدة', screen: '6.67" AMOLED 120Hz', cpu: 'MediaTek Dimensity 7300-Ultra', ram: '8 / 12 GB', storage: '256 / 512 GB', cam: '200 MP + 8 MP', bat: '5500 mAh · 45W', desc: 'موبايل شاومي جديد بكاميرا عالية الدقة وشاشة سلسة.' },
+        { match: 'vivo pad 6 f', aliases: ['pad 6 f', 'vivo pad', 'pad6f'], cat: 'تابلت', screen: '12.6" IPS LCD', cpu: 'MediaTek Helio G200 Ultra (6 nm)', ram: '4 / 6 GB', storage: '128 / 256 GB', cam: '8 MP (أمامية 5 MP)', bat: '11000 mAh · شحن سريع 44W', desc: 'جهاز لوحي من فيفو بشاشة 12.6 بوصة وبطارية 11000 mAh مع شحن سريع 44W.' },
+        { match: 'honor x9c', aliases: ['x9c', 'honorx9c'], cat: 'موبايلات جديدة', screen: '6.78" AMOLED 120Hz', cpu: 'Snapdragon 6 Gen 1', ram: '12 GB', storage: '256 GB', cam: '108 MP OIS', bat: '6600 mAh · 66W', desc: 'بطارية ضخمة ومقاومة عالية للصدمات.' },
+        { match: 'jbl flip 6', aliases: ['flip 6', 'jbl'], cat: 'سبيكرات', screen: '', cpu: '', ram: '', storage: '', cam: '', bat: 'بطارية 12 ساعة · IP67', desc: 'سبيكر بلوتوث مقاوم للماء والغبار بصوت قوي ونقي.' },
+        { match: 'tp-link archer c6', aliases: ['archer c6', 'tp-link'], cat: 'راوترات', screen: '', cpu: 'Dual-Band AC1200', ram: '', storage: '', cam: '', bat: '4 أنتينات · تغطية واسعة', desc: 'راوتر ثنائي التردد لإشارة ثابتة وسرعة ممتازة.' }
+      ];
+
+      function safeLoadJSON(key, fallback) {
+        try {
+          var raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch (e) {
+          return fallback;
+        }
+      }
+      function safeSaveJSON(key, val) {
+        try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+      }
+
+      var SPECS_DB = safeLoadJSON('menyar_specs_db_v6', DEFAULT_SPECS_DB);
+      var announcementText = safeLoadJSON('menyar_announce_v6', 'وصلت دفعة جديدة من الأجهزة الأصلية وإكسسوارات الشحن السريع — فحص كامل وكفالة المحل!');
+
+      var PRODUCTS = [
+        { id: '1', name: 'Vivo Pad 6 F', cat: 'تابلت', cond: 'جديد', price: 295, image: '', featured: true, batHealth: '', warranty: 'كفالة المحل', specs: { screen: '12.6" IPS LCD', cpu: 'MediaTek Helio G200 Ultra (6 nm)', ram: '4 / 6 GB', storage: '128 / 256 GB', cam: '8 MP (أمامية 5 MP)', bat: '11000 mAh · شحن سريع 44W' }, desc: 'جهاز لوحي من فيفو بشاشة 12.6 بوصة وبطارية 11000 mAh مع شحن سريع 44W.' },
+        { id: '2', name: 'Samsung Galaxy S25 Ultra', cat: 'موبايلات جديدة', cond: 'جديد', price: 890, image: '', featured: true, batHealth: '', warranty: 'كفالة المحل', specs: { screen: '6.9" Dynamic LTPO AMOLED 2X 120Hz', cpu: 'Snapdragon 8 Elite', ram: '12 GB', storage: '256 / 512 GB', cam: '200 MP + 50 MP + 50 MP + 10 MP', bat: '5000 mAh · شحن سريع 45W' }, desc: 'أقوى فئة من سامسونج بشاشة كبيرة وقلم S Pen وكاميرا 200 ميجابكسل.' },
+        { id: '3', name: 'Redmi Note 15 Pro 256GB', cat: 'موبايلات جديدة', cond: 'جديد', price: 306, image: '', featured: false, batHealth: '', warranty: 'كفالة المحل', specs: { screen: '6.67" AMOLED 120Hz', cpu: 'MediaTek Dimensity 7300-Ultra', ram: '8 GB', storage: '256 GB', cam: '200 MP + 8 MP', bat: '5500 mAh · 45W' }, desc: 'موبايل شاومي جديد بكاميرا عالية الدقة وشاشة سلسة.' },
+        { id: '4', name: 'iPhone 14 128GB', cat: 'مستعملة', cond: 'مستعمل', price: 285, image: '', featured: true, batHealth: 'بطارية 91%', warranty: 'كفالة شهر · نظافة 98%', specs: { screen: '6.1" Super Retina XDR OLED', cpu: 'Apple A15 Bionic', ram: '6 GB', storage: '128 GB', cam: '12 MP Dual', bat: '3279 mAh · 20W' }, desc: 'آيفون مستعمل نظيف ومفحوص بالكامل.' },
+        { id: '5', name: 'JBL Flip 6 Speaker', cat: 'سبيكرات', cond: 'جديد', price: 95, image: '', featured: false, batHealth: '', warranty: 'كفالة فحص', specs: { screen: '', cpu: '', ram: '', storage: '', cam: '', bat: 'بطارية 12 ساعة · IP67' }, desc: 'سبيكر بلوتوث مقاوم للماء والغبار بصوت قوي ونقي.' },
+        { id: '6', name: 'TP-Link Archer C6', cat: 'راوترات', cond: 'جديد', price: 38, image: '', featured: false, batHealth: '', warranty: 'كفالة فحص', specs: { screen: '', cpu: 'Dual-Band AC1200', ram: '', storage: '', cam: '', bat: '4 أنتينات · تغطية واسعة' }, desc: 'راوتر ثنائي التردد لإشارة ثابتة وسرعة ممتازة.' }
+      ];
+
+      var activeCat = 'الكل';
+      var activeBudget = 'all';
+      var activeSort = 'default';
+      var currencyMode = 'USD';
+      var fxRate = 11500;
+      var currentView = 'catalog';
+      var compressedImageData = '';
+      var isAdminVerified = false;
+      var manualEditUnlocked = false;
+      var lastAutoMatched = '';
+      var compareIds = [];
+      var cartItems = safeLoadJSON('menyar_cart_v6', []);
+      var currentDetailProduct = null;
+      var toastTimer = null;
+      var deferredPrompt = null;
+
+      var viewCatalog = document.getElementById('view-catalog');
+      var viewDetail = document.getElementById('view-detail');
+      var viewCart = document.getElementById('view-cart');
+      var viewCompare = document.getElementById('view-compare');
+      var viewAdmin = document.getElementById('view-admin');
+      var searchBox = document.getElementById('search-box');
+      var heroStrip = document.getElementById('hero-strip');
+      var searchInput = document.getElementById('search-input');
+      var chipsEl = document.getElementById('chips');
+      var gridEl = document.getElementById('grid');
+      var featuredSection = document.getElementById('featured-section');
+      var featuredGrid = document.getElementById('featured-grid');
+      var resultsCount = document.getElementById('results-count');
+      var currencyNote = document.getElementById('currency-note');
+      var emptyState = document.getElementById('empty-state');
+      var navAdminBtn = document.getElementById('nav-admin-btn');
+      var navAdminLabel = document.getElementById('nav-admin-label');
+      var compareBar = document.getElementById('compare-bar');
+      var compareBarText = document.getElementById('compare-bar-text');
+      var toastEl = document.getElementById('toast');
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.hidden = false;
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toastEl.hidden = true; }, 2600);
+      }
+
+      function formatNumber(n) {
+        return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+      }
+      function formatPriceMain(usd) {
+        if (currencyMode === 'SYP') {
+          return formatNumber(Math.round((usd * fxRate) / 1000) * 1000) + ' ل.س';
+        }
+        return '$' + usd;
+      }
+      function formatPriceSub(usd) {
+        if (currencyMode === 'SYP') return '$' + usd;
+        return formatNumber(Math.round((usd * fxRate) / 1000) * 1000) + ' ل.س';
+      }
+
+      function copyText(text, okMsg) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { showToast(okMsg); }).catch(function () { fallbackCopy(text, okMsg); });
+        } else {
+          fallbackCopy(text, okMsg);
+        }
+      }
+      function fallbackCopy(text, okMsg) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        showToast(okMsg);
+      }
+
+      function syncAnnouncement() {
+        var bar = document.getElementById('announce-bar');
+        var txt = document.getElementById('announce-text');
+        var inp = document.getElementById('announce-input');
+        var clean = String(announcementText || '').trim();
+        bar.hidden = !clean;
+        txt.textContent = clean;
+        inp.value = clean;
+      }
+
+      function buildSocialPost(p) {
+        var lines = [];
+        lines.push('🔥 متوفر الآن لدى Menyar Phone 🔥');
+        lines.push('📱 ' + p.name + ' (' + p.cond + ')');
+        if (p.batHealth) lines.push('🔋 ' + p.batHealth);
+        if (p.warranty) lines.push('🛡️ ' + p.warranty);
+        if (p.specs) {
+          if (p.specs.screen) lines.push('▪️ الشاشة: ' + p.specs.screen);
+          if (p.specs.cpu) lines.push('▪️ المعالج: ' + p.specs.cpu);
+          if (p.specs.ram || p.specs.storage) lines.push('▪️ الذاكرة: ' + (p.specs.ram || '') + (p.specs.ram && p.specs.storage ? ' / ' : '') + (p.specs.storage || ''));
+          if (p.specs.cam) lines.push('▪️ الكاميرا: ' + p.specs.cam);
+          if (p.specs.bat) lines.push('▪️ البطارية والشحن: ' + p.specs.bat);
+        }
+        var syp = Math.round((p.price * fxRate) / 1000) * 1000;
+        lines.push('💵 السعر: $' + p.price + ' (حوالي ' + formatNumber(syp) + ' ل.س)');
+        lines.push('📩 للطلب على واتساب: https://wa.me/' + WHATSAPP);
+        return lines.join('\n');
+      }
+
+      function normalizeText(str) {
+        return String(str || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, '');
+      }
+      function badgeClass(cond) {
+        if (cond === 'تم البيع') return 'badge b-sold';
+        if (cond === 'مستعمل') return 'badge b-used';
+        return 'badge b-new';
+      }
+      function waLink(p) {
+        var txt = 'مرحباً Menyar Phone، أريد طلب ' + p.name + ' (' + formatPriceMain(p.price) + ')';
+        return 'https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(txt);
+      }
+
+      function findProductById(id) {
+        for (var i = 0; i < PRODUCTS.length; i++) {
+          if (PRODUCTS[i].id === String(id)) return PRODUCTS[i];
+        }
+        return null;
+      }
+
+      /* Feature 1: Cart logic */
+      function syncCartCount() {
+        var totalQty = 0;
+        for (var i = 0; i < cartItems.length; i++) totalQty += cartItems[i].qty;
+        document.getElementById('cart-count').textContent = String(totalQty);
+        safeSaveJSON('menyar_cart_v6', cartItems);
+      }
+      function addToCart(p) {
+        if (p.cond === 'تم البيع') return;
+        for (var i = 0; i < cartItems.length; i++) {
+          if (cartItems[i].id === p.id) {
+            cartItems[i].qty += 1;
+            syncCartCount();
+            showToast('تمت زيادة الكمية في السلة ✓');
+            return;
+          }
+        }
+        cartItems.push({ id: p.id, name: p.name, price: p.price, qty: 1 });
+        syncCartCount();
+        showToast('تمت الإضافة للسلة ✓');
+      }
+      function renderCart() {
+        var list = document.getElementById('cart-list');
+        var empty = document.getElementById('cart-empty');
+        var summary = document.getElementById('cart-summary');
+        list.innerHTML = '';
+        if (cartItems.length === 0) {
+          empty.hidden = false;
+          summary.hidden = true;
+          return;
+        }
+        empty.hidden = true;
+        summary.hidden = false;
+        var totalUsd = 0;
+        for (var i = 0; i < cartItems.length; i++) {
+          (function (item, idx) {
+            totalUsd += item.price * item.qty;
+            var row = document.createElement('div');
+            row.className = 'cart-row';
+            row.innerHTML = '<div><strong>' + item.name + '</strong><div style="font-size:12px;color:var(--text-muted);">' + formatPriceMain(item.price) + ' × ' + item.qty + '</div></div>';
+            var ctrls = document.createElement('div');
+            ctrls.style.display = 'flex';
+            ctrls.style.gap = '6px';
+            var minus = document.createElement('button');
+            minus.type = 'button';
+            minus.className = 'btn btn-secondary';
+            minus.style.padding = '4px 10px';
+            minus.textContent = '−';
+            minus.addEventListener('click', function () {
+              item.qty -= 1;
+              if (item.qty <= 0) cartItems.splice(idx, 1);
+              syncCartCount();
+              renderCart();
+            });
+            var plus = document.createElement('button');
+            plus.type = 'button';
+            plus.className = 'btn btn-secondary';
+            plus.style.padding = '4px 10px';
+            plus.textContent = '+';
+            plus.addEventListener('click', function () {
+              item.qty += 1;
+              syncCartCount();
+              renderCart();
+            });
+            ctrls.appendChild(minus);
+            ctrls.appendChild(plus);
+            row.appendChild(ctrls);
+            list.appendChild(row);
+          })(cartItems[i], i);
+        }
+        document.getElementById('cart-total-main').textContent = formatPriceMain(totalUsd);
+        document.getElementById('cart-total-sub').textContent = formatPriceSub(totalUsd);
+      }
+
+      /* Feature 5: Smart 3-Question Advisor */
+      function runAdvisor() {
+        var maxB = Number(document.getElementById('adv-budget').value) || 350;
+        var prio = document.getElementById('adv-priority').value;
+        var cond = document.getElementById('adv-cond').value;
+        var scored = [];
+
+        for (var i = 0; i < PRODUCTS.length; i++) {
+          var p = PRODUCTS[i];
+          if (p.cond === 'تم البيع') continue;
+          if (p.price > maxB) continue;
+          if (cond !== 'any' && p.cond !== cond) continue;
+
+          var score = 10;
+          var s = p.specs || {};
+          var txt = ((s.cam || '') + ' ' + (s.bat || '') + ' ' + (s.cpu || '') + ' ' + (s.screen || '')).toLowerCase();
+          if (prio === 'camera' && (txt.indexOf('200 mp') !== -1 || txt.indexOf('48 mp') !== -1 || txt.indexOf('50 mp') !== -1)) score += 20;
+          if (prio === 'battery' && (txt.indexOf('11000') !== -1 || txt.indexOf('5500') !== -1 || txt.indexOf('6600') !== -1 || txt.indexOf('5000') !== -1)) score += 20;
+          if (prio === 'performance' && (txt.indexOf('snapdragon') !== -1 || txt.indexOf('apple') !== -1 || txt.indexOf('dimensity') !== -1)) score += 20;
+          scored.push({ p: p, score: score });
+        }
+        scored.sort(function (a, b) { return b.score - a.score; });
+
+        var wrap = document.getElementById('advisor-results');
+        wrap.innerHTML = '';
+        if (scored.length === 0) {
+          wrap.innerHTML = '<div style="font-size:13px;color:var(--text-muted);">لا يوجد جهاز يطابق هذه الشروط حالياً — جرّب رفع الميزانية أو اختيار الكل.</div>';
+          return;
+        }
+        for (var j = 0; j < Math.min(scored.length, 3); j++) {
+          (function (p) {
+            var d = document.createElement('div');
+            d.className = 'adv-item';
+            d.innerHTML = '<span class="' + badgeClass(p.cond) + '" style="align-self:flex-start;">' + p.cond + '</span>' +
+              '<strong style="font-size:13px;">' + p.name + '</strong>' +
+              '<span style="font-size:14px;font-weight:800;color:var(--primary);" dir="ltr">' + formatPriceMain(p.price) + '</span>';
+            d.addEventListener('click', function () { openDetail(p); });
+            wrap.appendChild(d);
+          })(scored[j].p);
+        }
+      }
+
+      function populateTradeInTargets(selectedName) {
+        var sel = document.getElementById('ti-target');
+        sel.innerHTML = '';
+        var defOpt = document.createElement('option');
+        defOpt.value = 'أي جهاز مناسب (اقترحوا لي)';
+        defOpt.textContent = 'أي جهاز مناسب (اقترحوا لي)';
+        sel.appendChild(defOpt);
+        for (var i = 0; i < PRODUCTS.length; i++) {
+          if (PRODUCTS[i].cond === 'تم البيع') continue;
+          var opt = document.createElement('option');
+          opt.value = PRODUCTS[i].name + ' ($' + PRODUCTS[i].price + ')';
+          opt.textContent = PRODUCTS[i].name + ' — ' + formatPriceMain(PRODUCTS[i].price);
+          if (selectedName && PRODUCTS[i].name === selectedName) opt.selected = true;
+          sel.appendChild(opt);
+        }
+      }
+
+      function toggleCompare(id) {
+        var idx = compareIds.indexOf(id);
+        if (idx !== -1) {
+          compareIds.splice(idx, 1);
+          showToast('تمت الإزالة من المقارنة');
+        } else {
+          if (compareIds.length >= 2) compareIds.shift();
+          compareIds.push(id);
+          showToast(compareIds.length === 2 ? 'جهازان جاهزان للمقارنة!' : 'اختر جهازاً ثانياً للمقارنة');
+        }
+        syncCompareBar();
+        if (currentView === 'catalog') renderCatalog();
+        if (currentView === 'detail' && currentDetailProduct) syncDetailCompareBtn(currentDetailProduct);
+      }
+
+      function syncDetailCompareBtn(p) {
+        var btn = document.getElementById('detail-compare-btn');
+        var inCmp = compareIds.indexOf(p.id) !== -1;
+        btn.className = inCmp ? 'btn btn-compare selected' : 'btn btn-compare';
+        btn.textContent = inCmp ? '✓ في المقارنة' : '+ قارن';
+      }
+
+      function syncCompareBar() {
+        if (compareIds.length === 0 || currentView === 'admin' || currentView === 'compare' || currentView === 'cart') {
+          compareBar.hidden = true;
+          return;
+        }
+        compareBar.hidden = false;
+        var openBtn = document.getElementById('open-compare-btn');
+        if (compareIds.length === 1) {
+          var p1 = findProductById(compareIds[0]);
+          compareBarText.textContent = 'اختر جهازاً ثانياً للمقارنة مع: ' + (p1 ? p1.name : '');
+          openBtn.disabled = true;
+          openBtn.style.opacity = '0.6';
+        } else {
+          var a = findProductById(compareIds[0]);
+          var b = findProductById(compareIds[1]);
+          compareBarText.textContent = 'جاهز للمقارنة: ' + (a ? a.name : '') + ' × ' + (b ? b.name : '');
+          openBtn.disabled = false;
+          openBtn.style.opacity = '1';
+        }
+      }
+
+      function renderCompare() {
+        var tbl = document.getElementById('compare-table');
+        tbl.innerHTML = '';
+        if (compareIds.length < 2) { switchView('catalog'); return; }
+        var p1 = findProductById(compareIds[0]);
+        var p2 = findProductById(compareIds[1]);
+        if (!p1 || !p2) { switchView('catalog'); return; }
+        var rows = [
+          ['السعر', formatPriceMain(p1.price), formatPriceMain(p2.price)],
+          ['الحالة', p1.cond, p2.cond],
+          ['البطارية (مستعمل)', p1.batHealth || '-', p2.batHealth || '-'],
+          ['الكفالة / النظافة', p1.warranty || '-', p2.warranty || '-'],
+          ['الشاشة', (p1.specs && p1.specs.screen) || '-', (p2.specs && p2.specs.screen) || '-'],
+          ['المعالج', (p1.specs && p1.specs.cpu) || '-', (p2.specs && p2.specs.cpu) || '-'],
+          ['الرام', (p1.specs && p1.specs.ram) || '-', (p2.specs && p2.specs.ram) || '-'],
+          ['التخزين', (p1.specs && p1.specs.storage) || '-', (p2.specs && p2.specs.storage) || '-'],
+          ['الكاميرا', (p1.specs && p1.specs.cam) || '-', (p2.specs && p2.specs.cam) || '-'],
+          ['البطارية والشحن', (p1.specs && p1.specs.bat) || '-', (p2.specs && p2.specs.bat) || '-']
+        ];
+        var html = '<thead><tr><th>المواصفة</th><th>' + p1.name + '</th><th>' + p2.name + '</th></tr></thead><tbody>';
+        for (var i = 0; i < rows.length; i++) html += '<tr><td class="lbl">' + rows[i][0] + '</td><td>' + rows[i][1] + '</td><td>' + rows[i][2] + '</td></tr>';
+        html += '</tbody>';
+        tbl.innerHTML = html;
+      }
+
+      function switchView(name) {
+        currentView = name;
+        viewCatalog.hidden = name !== 'catalog';
+        viewDetail.hidden = name !== 'detail';
+        viewCart.hidden = name !== 'cart';
+        viewCompare.hidden = name !== 'compare';
+        viewAdmin.hidden = name !== 'admin';
+        searchBox.hidden = name !== 'catalog';
+        heroStrip.hidden = name !== 'catalog';
+        navAdminLabel.textContent = name === 'admin' ? 'المتجر' : 'دخول الإدارة';
+        if (name === 'catalog') {
+          renderFeatured();
+          renderCatalog();
+          populateTradeInTargets();
+          try { window.history.replaceState(null, '', window.location.pathname); } catch (e) {}
+        }
+        if (name === 'cart') renderCart();
+        if (name === 'compare') renderCompare();
+        if (name === 'admin') {
+          syncAuthBadge();
+          renderAdminStats();
+          renderInventory();
+        }
+        syncCompareBar();
+      }
+
+      function syncAuthBadge() {
+        var badge = document.getElementById('auth-mode-badge');
+        var hint = document.getElementById('auth-hint');
+        if (!API_BASE_URL) {
+          badge.className = 'badge b-used';
+          badge.textContent = 'وضع ما قبل الربط';
+          hint.textContent = 'ضع رابط Cloudflare Worker في API_BASE_URL لتفعيل الدخول والحفظ السحابي الفوري.';
+        } else if (isAdminVerified) {
+          badge.className = 'badge b-new';
+          badge.textContent = 'تم التحقق من السيرفر';
+          hint.textContent = 'الجلسة مفعّلة عبر السيرفر.';
+        } else {
+          badge.className = 'badge b-sold';
+          badge.textContent = 'بانتظار التحقق';
+          hint.textContent = 'أدخل البريد الإلكتروني وكلمة السر لتفعيل صلاحيات الإدارة.';
+        }
+      }
+
+      function renderAdminStats() {
+        var wrap = document.getElementById('admin-stats');
+        var total = PRODUCTS.length;
+        var avail = 0;
+        var sold = 0;
+        for (var i = 0; i < PRODUCTS.length; i++) {
+          if (PRODUCTS[i].cond === 'تم البيع') sold++;
+          else avail++;
+        }
+        wrap.innerHTML =
+          '<div class="stat-tile"><strong>' + total + '</strong><span>إجمالي المنتجات</span></div>' +
+          '<div class="stat-tile"><strong style="color:#15803D;">' + avail + '</strong><span>متوفر حالياً</span></div>' +
+          '<div class="stat-tile"><strong style="color:#64748B;">' + SPECS_DB.length + '</strong><span>موديل بالقاموس</span></div>' +
+          '<div class="stat-tile"><strong style="color:#2563EB;">' + formatNumber(fxRate) + '</strong><span>سعر الصرف</span></div>';
+        document.getElementById('rate-preview-badge').textContent = '1$ = ' + formatNumber(fxRate) + ' ل.س';
+      }
+
+      function renderFeatured() {
+        featuredGrid.innerHTML = '';
+        var list = [];
+        for (var i = 0; i < PRODUCTS.length; i++) {
+          if (PRODUCTS[i].featured && PRODUCTS[i].cond !== 'تم البيع') list.push(PRODUCTS[i]);
+        }
+        featuredSection.hidden = list.length === 0;
+        for (var j = 0; j < Math.min(list.length, 3); j++) {
+          (function (p) {
+            var c = document.createElement('div');
+            c.className = 'feat-card';
+            c.innerHTML = '<span class="feat-badge">' + (p.cond === 'مستعمل' ? 'صفقة مستعمل' : 'وصلنا حديثاً') + '</span>' +
+              '<div class="feat-name">' + p.name + '</div>' +
+              '<div class="feat-price">' + formatPriceMain(p.price) + '</div>';
+            c.addEventListener('click', function () { openDetail(p); });
+            featuredGrid.appendChild(c);
+          })(list[j]);
+        }
+      }
+
+      function renderChips() {
+        chipsEl.innerHTML = '';
+        for (var i = 0; i < CATEGORIES.length; i++) {
+          (function (cat) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = cat === activeCat ? 'chip active' : 'chip';
+            btn.textContent = cat;
+            btn.addEventListener('click', function () {
+              activeCat = cat;
+              renderChips();
+              renderCatalog();
+            });
+            chipsEl.appendChild(btn);
+          })(CATEGORIES[i]);
+        }
+      }
+
+      function renderThumb(container, p, showTag) {
+        container.innerHTML = '';
+        if (p.image) {
+          var img = document.createElement('img');
+          img.src = p.image;
+          img.alt = p.name;
+          container.appendChild(img);
+        } else {
+          var label = document.createElement('span');
+          label.textContent = (p.specs && p.specs.screen) ? p.specs.screen : p.cat;
+          container.appendChild(label);
+        }
+        if (showTag) {
+          var tag = document.createElement('span');
+          tag.className = 'thumb-tag ' + (p.cond === 'تم البيع' ? 'b-sold' : (p.cond === 'مستعمل' ? 'b-used' : 'b-new'));
+          tag.textContent = p.cond;
+          container.appendChild(tag);
+        }
+      }
+
+      function openDetail(p) {
+        currentDetailProduct = p;
+        /* Feature 2: Update URL with ?id= */
+        try { window.history.replaceState(null, '', '?id=' + encodeURIComponent(p.id)); } catch (e) {}
+
+        renderThumb(document.getElementById('detail-thumb'), p, false);
+        var b = document.getElementById('detail-badge');
+        b.className = badgeClass(p.cond);
+        b.textContent = p.cond;
+
+        var batH = document.getElementById('detail-bat-health');
+        if (p.batHealth) { batH.textContent = p.batHealth; batH.hidden = false; } else { batH.hidden = true; }
+        var war = document.getElementById('detail-warranty');
+        if (p.warranty) { war.textContent = p.warranty; war.hidden = false; } else { war.hidden = true; }
+
+        var pr = document.getElementById('detail-price');
+        pr.textContent = formatPriceMain(p.price);
+        pr.className = p.cond === 'تم البيع' ? 'price sold' : 'price';
+        document.getElementById('detail-price-sub').textContent = formatPriceSub(p.price);
+        document.getElementById('detail-name').textContent = p.name;
+        document.getElementById('detail-desc').textContent = p.desc || '';
+
+        var specsWrap = document.getElementById('detail-specs');
+        specsWrap.innerHTML = '';
+        var rows = [
+          ['الشاشة', p.specs ? p.specs.screen : ''],
+          ['المعالج', p.specs ? p.specs.cpu : ''],
+          ['الرام', p.specs ? p.specs.ram : ''],
+          ['التخزين', p.specs ? p.specs.storage : ''],
+          ['الكاميرا', p.specs ? p.specs.cam : ''],
+          ['البطارية والشحن', p.specs ? p.specs.bat : '']
+        ];
+        for (var i = 0; i < rows.length; i++) {
+          if (!rows[i][1]) continue;
+          var box = document.createElement('div');
+          box.className = 'spec-box';
+          box.innerHTML = '<div><small>' + rows[i][0] + '</small><strong>' + rows[i][1] + '</strong></div>';
+          specsWrap.appendChild(box);
+        }
+
+        var wa = document.getElementById('detail-wa');
+        var addCart = document.getElementById('detail-add-cart-btn');
+        if (p.cond === 'تم البيع') {
+          wa.textContent = 'غير متوفر حالياً';
+          wa.className = 'btn btn-disabled';
+          wa.removeAttribute('href');
+          addCart.disabled = true;
+          addCart.className = 'btn btn-disabled';
+        } else {
+          wa.textContent = 'اطلب عبر واتساب الآن';
+          wa.className = 'btn btn-wa';
+          wa.href = waLink(p);
+          addCart.disabled = false;
+          addCart.className = 'btn';
+        }
+        syncDetailCompareBtn(p);
+        switchView('detail');
+      }
+
+      function renderCatalog() {
+        var q = (searchInput.value || '').trim().toLowerCase();
+        var filtered = [];
+        for (var i = 0; i < PRODUCTS.length; i++) {
+          var p = PRODUCTS[i];
+          var okCat = activeCat === 'الكل' || p.cat === activeCat;
+          var okQ = !q || p.name.toLowerCase().indexOf(q) !== -1 || p.cat.toLowerCase().indexOf(q) !== -1;
+          var okBudget = true;
+          if (activeBudget === 'under150') okBudget = p.price < 150;
+          else if (activeBudget === '150to350') okBudget = p.price >= 150 && p.price <= 350;
+          else if (activeBudget === 'over350') okBudget = p.price > 350;
+          var okSortFilter = activeSort !== 'used_only' || p.cond === 'مستعمل';
+          if (okCat && okQ && okBudget && okSortFilter) filtered.push(p);
+        }
+        if (activeSort === 'price_asc') filtered.sort(function (a, b) { return a.price - b.price; });
+        else if (activeSort === 'price_desc') filtered.sort(function (a, b) { return b.price - a.price; });
+
+        gridEl.innerHTML = '';
+        for (var j = 0; j < filtered.length; j++) {
+          (function (p) {
+            var card = document.createElement('article');
+            card.className = 'card';
+            var top = document.createElement('div');
+            top.style.display = 'flex';
+            top.style.flexDirection = 'column';
+            top.style.gap = '8px';
+
+            var thumb = document.createElement('div');
+            thumb.className = 'thumb';
+            renderThumb(thumb, p, true);
+            thumb.addEventListener('click', function () { openDetail(p); });
+
+            var row = document.createElement('div');
+            row.className = 'row';
+            var catLbl = document.createElement('span');
+            catLbl.style.fontSize = '11px';
+            catLbl.style.color = '#64748B';
+            catLbl.textContent = p.cat;
+            var prBox = document.createElement('div');
+            prBox.className = 'price-box';
+            var pr = document.createElement('span');
+            pr.className = p.cond === 'تم البيع' ? 'price sold' : 'price';
+            pr.textContent = formatPriceMain(p.price);
+            var prSub = document.createElement('span');
+            prSub.className = 'price-sub';
+            prSub.textContent = formatPriceSub(p.price);
+            prBox.appendChild(pr);
+            prBox.appendChild(prSub);
+            row.appendChild(catLbl);
+            row.appendChild(prBox);
+
+            var title = document.createElement('div');
+            title.className = 'title';
+            title.textContent = p.name;
+            title.addEventListener('click', function () { openDetail(p); });
+
+            var mini = document.createElement('div');
+            mini.className = 'card-specs-mini';
+            if (p.batHealth) { var bh = document.createElement('span'); bh.className = 'mini-pill'; bh.style.background = '#ECFDF5'; bh.style.color = '#065F46'; bh.textContent = p.batHealth; mini.appendChild(bh); }
+            if (p.warranty) { var wr = document.createElement('span'); wr.className = 'mini-pill'; wr.style.background = '#EFF6FF'; wr.style.color = '#1E40AF'; wr.textContent = p.warranty; mini.appendChild(wr); }
+            if (p.specs && p.specs.ram) { var m1 = document.createElement('span'); m1.className = 'mini-pill'; m1.textContent = p.specs.ram; mini.appendChild(m1); }
+            if (p.specs && p.specs.storage) { var m2 = document.createElement('span'); m2.className = 'mini-pill'; m2.textContent = p.specs.storage; mini.appendChild(m2); }
+
+            top.appendChild(thumb);
+            top.appendChild(row);
+            top.appendChild(title);
+            if (mini.children.length > 0) top.appendChild(mini);
+
+            var actions = document.createElement('div');
+            actions.className = 'card-actions';
+            if (p.cond === 'تم البيع') {
+              var dis = document.createElement('button');
+              dis.type = 'button';
+              dis.className = 'btn btn-disabled';
+              dis.disabled = true;
+              dis.style.flex = '1';
+              dis.textContent = 'غير متوفر';
+              actions.appendChild(dis);
+            } else {
+              var wa = document.createElement('a');
+              wa.className = 'btn btn-wa';
+              wa.target = '_blank';
+              wa.rel = 'noopener noreferrer';
+              wa.href = waLink(p);
+              wa.textContent = 'واتساب';
+              actions.appendChild(wa);
+
+              var addC = document.createElement('button');
+              addC.type = 'button';
+              addC.className = 'btn btn-secondary';
+              addC.style.padding = '7px 9px';
+              addC.style.fontSize = '12px';
+              addC.textContent = '+ سلة';
+              addC.addEventListener('click', function () { addToCart(p); });
+              actions.appendChild(addC);
+            }
+
+            var cmpBtn = document.createElement('button');
+            cmpBtn.type = 'button';
+            var inCmp = compareIds.indexOf(p.id) !== -1;
+            cmpBtn.className = inCmp ? 'btn btn-compare selected' : 'btn btn-compare';
+            cmpBtn.textContent = inCmp ? '✓' : 'قارن';
+            cmpBtn.addEventListener('click', function () { toggleCompare(p.id); });
+            actions.appendChild(cmpBtn);
+
+            card.appendChild(top);
+            card.appendChild(actions);
+            gridEl.appendChild(card);
+          })(filtered[j]);
+        }
+        resultsCount.textContent = 'عرض ' + filtered.length + ' منتجات';
+        currencyNote.textContent = currencyMode === 'SYP' ? ('الأسعار بالليرة السورية (1$ = ' + formatNumber(fxRate) + ' ل.س)') : 'الأسعار بالدولار ($)';
+        emptyState.hidden = filtered.length > 0;
+      }
+
+      function applySpecEntry(entry) {
+        document.getElementById('p-cat').value = entry.cat;
+        document.getElementById('s-screen').value = entry.screen;
+        document.getElementById('s-cpu').value = entry.cpu;
+        document.getElementById('s-ram').value = entry.ram;
+        document.getElementById('s-storage').value = entry.storage;
+        document.getElementById('s-cam').value = entry.cam;
+        document.getElementById('s-bat').value = entry.bat;
+        document.getElementById('p-desc').value = entry.desc;
+        toggleSpecFieldsByCat(entry.cat);
+        lastAutoMatched = entry.match;
+        var badge = document.getElementById('autofill-badge');
+        badge.textContent = 'تمت التعبئة تلقائياً: ' + entry.match;
+        badge.hidden = false;
+      }
+
+      function toggleSpecFieldsByCat(cat) {
+        var box = document.getElementById('device-specs-fields');
+        var isAccessory = cat === 'إكسسوارات' || cat === 'سبيكرات' || cat === 'راوترات';
+        box.hidden = isAccessory && !manualEditUnlocked;
+      }
+
+      function handleNameAutoFill() {
+        var raw = document.getElementById('p-name').value || '';
+        var norm = normalizeText(raw);
+        var sugEl = document.getElementById('suggestions');
+        var badge = document.getElementById('autofill-badge');
+        sugEl.innerHTML = '';
+        if (norm.length < 3) { badge.hidden = true; lastAutoMatched = ''; return; }
+        var matches = [];
+        for (var i = 0; i < SPECS_DB.length; i++) {
+          var entry = SPECS_DB[i];
+          var hit = normalizeText(entry.match).indexOf(norm) !== -1 || norm.indexOf(normalizeText(entry.match)) !== -1;
+          if (!hit && entry.aliases) {
+            for (var j = 0; j < entry.aliases.length; j++) {
+              var na = normalizeText(entry.aliases[j]);
+              if (norm.indexOf(na) !== -1 || na.indexOf(norm) !== -1) { hit = true; break; }
+            }
+          }
+          if (hit) matches.push(entry);
+        }
+        if (matches.length > 0 && lastAutoMatched !== matches[0].match) applySpecEntry(matches[0]);
+        else if (matches.length === 0) badge.hidden = true;
+        for (var k = 0; k < matches.length; k++) {
+          (function (m) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'sug-btn';
+            btn.textContent = m.match;
+            btn.addEventListener('click', function () { applySpecEntry(m); });
+            sugEl.appendChild(btn);
+          })(matches[k]);
+        }
+      }
+
+      function compressImageFile(file, callback) {
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          var img = new Image();
+          img.onload = function () {
+            var maxW = 900;
+            var w = img.width;
+            var h = img.height;
+            if (w > maxW) { h = Math.round((h * maxW) / w); w = maxW; }
+            var canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            var dataUrl = canvas.toDataURL('image/webp', 0.75);
+            if (dataUrl.indexOf('image/webp') === -1) dataUrl = canvas.toDataURL('image/jpeg', 0.75);
+            callback(null, dataUrl, Math.round((dataUrl.length * 3) / 4));
+          };
+          img.onerror = function () { callback(new Error('تعذر قراءة الصورة')); };
+          img.src = ev.target.result;
+        };
+        reader.onerror = function () { callback(new Error('تعذر فتح الملف')); };
+        reader.readAsDataURL(file);
+      }
+
+      function renderInventory() {
+        var list = document.getElementById('inventory-list');
+        list.innerHTML = '';
+        for (var i = 0; i < PRODUCTS.length; i++) {
+          (function (p) {
+            var row = document.createElement('div');
+            row.className = 'inv-row';
+            var head = document.createElement('div');
+            head.className = 'row';
+            head.innerHTML = '<strong style="font-size:13px;">' + p.name + '</strong><span class="' + badgeClass(p.cond) + '">' + p.cond + '</span>';
+
+            var actions = document.createElement('div');
+            actions.className = 'inv-actions';
+            var priceIn = document.createElement('input');
+            priceIn.type = 'number';
+            priceIn.value = p.price;
+
+            var saveBtn = document.createElement('button');
+            saveBtn.type = 'button';
+            saveBtn.className = 'btn';
+            saveBtn.style.padding = '6px 10px';
+            saveBtn.style.fontSize = '12px';
+            saveBtn.textContent = 'حفظ السعر';
+            saveBtn.addEventListener('click', function () { p.price = Number(priceIn.value) || p.price; renderInventory(); showToast('تم تحديث السعر ✓'); });
+
+            var featBtn = document.createElement('button');
+            featBtn.type = 'button';
+            featBtn.className = p.featured ? 'btn btn-compare selected' : 'btn btn-compare';
+            featBtn.textContent = p.featured ? 'مميز ★' : 'تمييز';
+            featBtn.addEventListener('click', function () { p.featured = !p.featured; renderInventory(); });
+
+            var postBtn = document.createElement('button');
+            postBtn.type = 'button';
+            postBtn.className = 'btn btn-post';
+            postBtn.textContent = 'توليد بوست';
+            postBtn.addEventListener('click', function () { copyText(buildSocialPost(p), 'تم نسخ البوست الجاهز ✓'); });
+
+            var soldBtn = document.createElement('button');
+            soldBtn.type = 'button';
+            soldBtn.className = 'btn btn-secondary';
+            soldBtn.style.padding = '6px 10px';
+            soldBtn.style.fontSize = '12px';
+            soldBtn.textContent = p.cond === 'تم البيع' ? 'إعادة التوفر' : 'تم البيع';
+            soldBtn.addEventListener('click', function () { p.cond = p.cond === 'تم البيع' ? 'جديد' : 'تم البيع'; renderAdminStats(); renderInventory(); });
+
+            actions.appendChild(priceIn);
+            actions.appendChild(saveBtn);
+            actions.appendChild(featBtn);
+            actions.appendChild(postBtn);
+            actions.appendChild(soldBtn);
+            row.appendChild(head);
+            row.appendChild(actions);
+            list.appendChild(row);
+          })(PRODUCTS[i]);
+        }
+        document.getElementById('json-output').value = JSON.stringify({ fxRate: fxRate, announcement: announcementText, specsDb: SPECS_DB, products: PRODUCTS }, null, 2);
+      }
+
+      /* Event bindings */
+      function setCurrency(mode) {
+        currencyMode = mode;
+        document.getElementById('curr-usd-btn').className = mode === 'USD' ? 'curr-btn active' : 'curr-btn';
+        document.getElementById('curr-syp-btn').className = mode === 'SYP' ? 'curr-btn active' : 'curr-btn';
+        if (currentView === 'catalog') { renderFeatured(); renderCatalog(); populateTradeInTargets(); }
+        if (currentView === 'detail' && currentDetailProduct) openDetail(currentDetailProduct);
+        if (currentView === 'cart') renderCart();
+        if (currentView === 'compare') renderCompare();
+      }
+      document.getElementById('curr-usd-btn').addEventListener('click', function () { setCurrency('USD'); });
+      document.getElementById('curr-syp-btn').addEventListener('click', function () { setCurrency('SYP'); });
+
+      document.getElementById('open-cart-btn').addEventListener('click', function () { switchView('cart'); });
+      document.getElementById('cart-back-btn').addEventListener('click', function () { switchView('catalog'); });
+      document.getElementById('cart-clear-btn').addEventListener('click', function () { cartItems = []; syncCartCount(); renderCart(); showToast('تم إفراغ السلة'); });
+      document.getElementById('cart-send-wa-btn').addEventListener('click', function () {
+        if (cartItems.length === 0) return;
+        var lines = ['مرحباً Menyar Phone، أريد طلب هذه القطع:'];
+        var totalUsd = 0;
+        for (var i = 0; i < cartItems.length; i++) {
+          var it = cartItems[i];
+          totalUsd += it.price * it.qty;
+          lines.push('• ' + it.name + ' (العدد: ' + it.qty + ') — $' + (it.price * it.qty));
+        }
+        lines.push('المجموع الكلي: ' + formatPriceMain(totalUsd) + ' (' + formatPriceSub(totalUsd) + ')');
+        window.open('https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(lines.join('\n')), '_blank', 'noopener,noreferrer');
+      });
+
+      document.getElementById('toggle-advisor-btn').addEventListener('click', function () {
+        var body = document.getElementById('advisor-body');
+        body.hidden = !body.hidden;
+      });
+      document.getElementById('run-advisor-btn').addEventListener('click', runAdvisor);
+
+      document.getElementById('save-announce-btn').addEventListener('click', function () {
+        announcementText = document.getElementById('announce-input').value.trim();
+        safeSaveJSON('menyar_announce_v6', announcementText);
+        syncAnnouncement();
+        renderInventory();
+        showToast(announcementText ? 'تم تحديث شريط التنبيهات ✓' : 'تم إخفاء شريط التنبيهات');
+      });
+
+      document.getElementById('save-fx-btn').addEventListener('click', function () {
+        var val = Number(document.getElementById('fx-rate-input').value);
+        if (val >= 100) { fxRate = val; renderAdminStats(); renderInventory(); showToast('تم تحديث سعر الصرف ✓'); }
+      });
+
+      var budgetBtns = document.querySelectorAll('.budget-btn');
+      for (var bIdx = 0; bIdx < budgetBtns.length; bIdx++) {
+        (function (btn) {
+          btn.addEventListener('click', function () {
+            activeBudget = btn.getAttribute('data-budget') || 'all';
+            for (var k = 0; k < budgetBtns.length; k++) budgetBtns[k].className = budgetBtns[k] === btn ? 'budget-btn active' : 'budget-btn';
+            renderCatalog();
+          });
+        })(budgetBtns[bIdx]);
+      }
+      document.getElementById('sort-select').addEventListener('change', function (e) { activeSort = e.target.value; renderCatalog(); });
+
+      var tradeinForm = document.getElementById('tradein-form');
+      var toggleTradeinBtn = document.getElementById('toggle-tradein-btn');
+      toggleTradeinBtn.addEventListener('click', function () {
+        tradeinForm.hidden = !tradeinForm.hidden;
+        toggleTradeinBtn.textContent = tradeinForm.hidden ? 'قيّم جهازك الآن' : 'إخفاء النموذج';
+      });
+      tradeinForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var msg = 'مرحباً Menyar Phone، أريد تقييم استبدال جهازي:\n' +
+          '• جهازي الحالي: ' + document.getElementById('ti-old-model').value.trim() + '\n' +
+          '• الحالة والبطارية: ' + document.getElementById('ti-old-cond').value.trim() + '\n' +
+          '• الأغراض: ' + document.getElementById('ti-old-box').value + '\n' +
+          '• أرغب بالاستبدال على: ' + document.getElementById('ti-target').value;
+        window.open('https://wa.me/' + WHATSAPP + '?text=' + encodeURIComponent(msg), '_blank', 'noopener,noreferrer');
+      });
+
+      document.getElementById('detail-tradein-btn').addEventListener('click', function () {
+        var targetName = currentDetailProduct ? currentDetailProduct.name : '';
+        switchView('catalog');
+        populateTradeInTargets(targetName);
+        tradeinForm.hidden = false;
+        toggleTradeinBtn.textContent = 'إخفاء النموذج';
+        document.getElementById('tradein-section').scrollIntoView({ behavior: 'smooth' });
+      });
+      document.getElementById('detail-add-cart-btn').addEventListener('click', function () {
+        if (currentDetailProduct) addToCart(currentDetailProduct);
+      });
+      document.getElementById('detail-share-link-btn').addEventListener('click', function () {
+        if (!currentDetailProduct) return;
+        var url = window.location.origin + window.location.pathname + '?id=' + encodeURIComponent(currentDetailProduct.id);
+        copyText(url, 'تم نسخ رابط الجهاز المباشر ✓');
+      });
+      document.getElementById('detail-copy-post-btn').addEventListener('click', function () {
+        if (currentDetailProduct) copyText(buildSocialPost(currentDetailProduct), 'تم نسخ البوست الجاهز ✓');
+      });
+
+      function syncToCloudflare(onDone) {
+        if (!API_BASE_URL) {
+          if (onDone) onDone(true, 'محلي');
+          return;
+        }
+        if (!adminToken) {
+          showToast('سجّل دخول الإدارة أولاً للحفظ على Cloudflare');
+          if (onDone) onDone(false, 'غير مسجل');
+          return;
+        }
+        var payload = JSON.stringify({ fxRate: fxRate, announcement: announcementText, specsDb: SPECS_DB, products: PRODUCTS });
+        fetch(API_BASE_URL + '/api/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + adminToken },
+          body: payload
+        }).then(function (res) {
+          if (!res.ok) throw new Error('save_failed');
+          return res.json();
+        }).then(function () {
+          if (onDone) onDone(true, 'سحابي');
+        }).catch(function () {
+          showToast('فشل الحفظ على Cloudflare — تحقق من الاتصال');
+          if (onDone) onDone(false, 'خطأ');
+        });
+      }
+
+      function loadFromCloudflare() {
+        if (!API_BASE_URL) return;
+        fetch(API_BASE_URL + '/api/data')
+          .then(function (res) { if (!res.ok) throw new Error('load'); return res.json(); })
+          .then(function (data) {
+            if (!data || data.empty) return;
+            if (typeof data.fxRate === 'number' && data.fxRate >= 100) fxRate = data.fxRate;
+            if (typeof data.announcement === 'string') announcementText = data.announcement;
+            if (Array.isArray(data.specsDb) && data.specsDb.length > 0) SPECS_DB = data.specsDb;
+            if (Array.isArray(data.products)) PRODUCTS = data.products;
+            syncAnnouncement();
+            renderFeatured();
+            renderCatalog();
+            populateTradeInTargets();
+          }).catch(function () {});
+      }
+
+      document.getElementById('auth-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var statusEl = document.getElementById('auth-status');
+        if (!API_BASE_URL) { statusEl.style.color = '#78350F'; statusEl.textContent = 'وضع معاينة: ضع رابط Worker في API_BASE_URL لتفعيل الدخول.'; return; }
+        statusEl.style.color = '#0F4C81';
+        statusEl.textContent = 'جاري التحقق...';
+        fetch(API_BASE_URL + '/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: document.getElementById('admin-email').value.trim(), password: document.getElementById('admin-pass').value })
+        }).then(function (res) { if (!res.ok) throw new Error('auth'); return res.json(); })
+          .then(function (data) {
+            adminToken = (data && data.token) ? data.token : '';
+            isAdminVerified = !!adminToken;
+            syncAuthBadge();
+            statusEl.style.color = '#14532D';
+            statusEl.textContent = 'تم تسجيل الدخول بنجاح ✓';
+            showToast('تم تفعيل جلسة الإدارة ✓');
+          })
+          .catch(function () {
+            adminToken = '';
+            isAdminVerified = false;
+            syncAuthBadge();
+            statusEl.style.color = '#410002';
+            statusEl.textContent = 'بيانات الدخول غير صحيحة أو تعذر الاتصال.';
+          });
+      });
+
+      document.getElementById('p-name').addEventListener('input', handleNameAutoFill);
+      document.getElementById('p-cat').addEventListener('change', function () { toggleSpecFieldsByCat(document.getElementById('p-cat').value); });
+      document.getElementById('toggle-manual-btn').addEventListener('click', function () { manualEditUnlocked = !manualEditUnlocked; toggleSpecFieldsByCat(document.getElementById('p-cat').value); });
+      document.getElementById('p-image').addEventListener('change', function (e) {
+        var file = e.target.files && e.target.files[0];
+        var info = document.getElementById('img-info');
+        if (!file) return;
+        info.textContent = 'جاري ضغط الصورة...';
+        compressImageFile(file, function (err, dataUrl, bytes) {
+          if (err) { info.textContent = err.message; return; }
+          if (bytes > MAX_IMAGE_BYTES) { info.textContent = 'حجم الصورة ' + Math.round(bytes / 1024) + ' KB (تجاوز 256KB).'; compressedImageData = ''; return; }
+          compressedImageData = dataUrl;
+          info.textContent = 'تم الضغط: ' + Math.round(bytes / 1024) + ' KB ✓';
+        });
+      });
+
+      document.getElementById('product-form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var saving = document.getElementById('banner-saving');
+        var ok = document.getElementById('banner-ok');
+        saving.hidden = false;
+        ok.hidden = true;
+
+        var pName = document.getElementById('p-name').value.trim();
+        var pCat = document.getElementById('p-cat').value;
+        var specsObj = {
+          screen: document.getElementById('s-screen').value.trim(),
+          cpu: document.getElementById('s-cpu').value.trim(),
+          ram: document.getElementById('s-ram').value.trim(),
+          storage: document.getElementById('s-storage').value.trim(),
+          cam: document.getElementById('s-cam').value.trim(),
+          bat: document.getElementById('s-bat').value.trim()
+        };
+        var pDesc = document.getElementById('p-desc').value.trim() || 'متوفر لدى Menyar Phone مع فحص كامل.';
+
+        /* Feature 7: Save new model into local SPECS_DB */
+        if (document.getElementById('p-save-to-dict').checked && pName) {
+          var exists = false;
+          var nNew = normalizeText(pName);
+          for (var i = 0; i < SPECS_DB.length; i++) {
+            if (normalizeText(SPECS_DB[i].match) === nNew) { exists = true; break; }
+          }
+          if (!exists) {
+            SPECS_DB.push({
+              match: pName.toLowerCase(),
+              aliases: [],
+              cat: pCat,
+              screen: specsObj.screen,
+              cpu: specsObj.cpu,
+              ram: specsObj.ram,
+              storage: specsObj.storage,
+              cam: specsObj.cam,
+              bat: specsObj.bat,
+              desc: pDesc
+            });
+            safeSaveJSON('menyar_specs_db_v6', SPECS_DB);
+          }
+        }
+
+        var item = {
+          id: String(Date.now()),
+          name: pName,
+          cat: pCat,
+          cond: document.getElementById('p-cond').value,
+          price: Number(document.getElementById('p-price').value) || 0,
+          image: compressedImageData,
+          featured: document.getElementById('p-featured').checked,
+          batHealth: document.getElementById('p-bat-health').value.trim(),
+          warranty: document.getElementById('p-warranty').value.trim(),
+          specs: specsObj,
+          desc: pDesc
+        };
+
+        PRODUCTS.unshift(item);
+        syncToCloudflare(function (success, mode) {
+          saving.hidden = true;
+          if (!success) {
+            PRODUCTS.shift();
+            var errEl = document.getElementById('banner-err');
+            errEl.textContent = 'لم يتم الحفظ على السيرفر — لم يتم مسح النموذج.';
+            errEl.hidden = false;
+            return;
+          }
+          compressedImageData = '';
+          lastAutoMatched = '';
+          document.getElementById('autofill-badge').hidden = true;
+          document.getElementById('img-info').textContent = 'لم يتم اختيار صورة';
+          document.getElementById('product-form').reset();
+          document.getElementById('suggestions').innerHTML = '';
+          ok.textContent = mode === 'سحابي' ? 'تم الحفظ والنشر على Cloudflare بنجاح ✓' : 'تمت الإضافة محلياً ✓';
+          ok.hidden = false;
+          renderAdminStats();
+          renderInventory();
+          showToast('تمت إضافة الجهاز بنجاح ✓');
+        });
+      });
+
+      document.getElementById('copy-json-btn').addEventListener('click', function () {
+        copyText(document.getElementById('json-output').value, 'تم نسخ ملف products.json ✓');
+      });
+
+      navAdminBtn.addEventListener('click', function () { switchView(currentView === 'admin' ? 'catalog' : 'admin'); });
+      document.getElementById('back-catalog-btn').addEventListener('click', function () { switchView('catalog'); });
+      document.getElementById('admin-back-btn').addEventListener('click', function () { switchView('catalog'); });
+      document.getElementById('compare-back-btn').addEventListener('click', function () { switchView('catalog'); });
+      document.getElementById('open-compare-btn').addEventListener('click', function () { switchView('compare'); });
+      document.getElementById('clear-compare-btn').addEventListener('click', function () { compareIds = []; switchView('catalog'); });
+      document.getElementById('bar-clear-compare-btn').addEventListener('click', function () { compareIds = []; syncCompareBar(); if (currentView === 'catalog') renderCatalog(); });
+      document.getElementById('detail-compare-btn').addEventListener('click', function () { if (currentDetailProduct) toggleCompare(currentDetailProduct.id); });
+      searchInput.addEventListener('input', renderCatalog);
+
+      /* Feature 9: PWA Service Worker & Install Prompt */
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js?v=7.0.0').catch(function () {});
+        });
+      }
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        deferredPrompt = e;
+        var installBtn = document.getElementById('pwa-install-btn');
+        installBtn.hidden = false;
+        installBtn.addEventListener('click', function () {
+          if (!deferredPrompt) return;
+          deferredPrompt.prompt();
+          deferredPrompt.userChoice.then(function () {
+            deferredPrompt = null;
+            installBtn.hidden = true;
+          });
+        });
+      });
+
+      /* Init & Feature 2: Deep Link (?id=...) */
+      syncAnnouncement();
+      syncCartCount();
+      renderFeatured();
+      renderChips();
+      renderCatalog();
+      populateTradeInTargets();
+      syncAuthBadge();
+      syncCompareBar();
+      loadFromCloudflare();
+
+      var matchId = window.location.search.match(/[?&]id=([^&]+)/);
+      if (matchId && matchId[1]) {
+        var linked = findProductById(decodeURIComponent(matchId[1]));
+        if (linked) openDetail(linked);
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover"/>
+  <title>شطرنج — تحدّي صلوحي وبطولات MOJ Tech (MOJ-007)</title>
+  <meta name="description" content="تطبيق شطرنج مجاني 100% وخفيف على 3G من منظومة MOJ Tech: تحدّي صلوحي، لعب أونلاين، لغز يومي، رتب ونقاط XP، ولوحة متصدرين وبطولة صلخد الحضورية."/>
+  <meta name="theme-color" content="#0A0F1A"/>
+  <meta name="mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="شطرنج"/>
+  <meta property="og:type" content="website"/>
+  <meta property="og:title" content="شطرنج — تحدّي صلوحي وبطولات MOJ Tech"/>
+  <meta property="og:description" content="العب ضد صلوحي أو تحدّ صديقك أونلاين، اجمع XP، وتصدّر الترتيب قبل بطولة صلخد الحضورية!"/>
+  <meta property="og:image" content="https://moj-tech.github.io/chess/img/icon-512.png"/>
+  <link rel="icon" type="image/png" href="./img/icon-192.png"/>
+  <link rel="apple-touch-icon" href="./img/icon-192.png"/>
+  <link rel="manifest" href="./manifest.json"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@600;700;800;900&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="./styles.css?v=1.0.2"/>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-row">
+        <img class="brand-logo" src="./img/moj-logo.png" alt="MOJ Tech" width="32" height="32"/>
+        <div>
+          <div class="brand-title">شطرنج</div>
+          <div class="brand-sub">MOJ Tech · MOJ-007</div>
+        </div>
+      </div>
+      <div class="top-right">
+        <button type="button" class="xp-pill" onclick="switchTab('profile')">
+          <span id="top-rank-badge">♟️ جندي</span>
+          <span>·</span>
+          <span id="top-xp-val">0 XP</span>
+        </button>
+        <button type="button" id="btn-sound" class="icon-btn" onclick="toggleSound()" aria-label="الصوت">🔊</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main-wrap">
+    <!-- TAB 1: PLAY -->
+    <section id="tab-play" class="tab-pane active" aria-label="اللعب">
+      <!-- LOBBY VIEW -->
+      <div id="play-lobby" class="tab-pane active" style="gap:13px">
+        <!-- Challenge Salouhi Hero Card -->
+        <article class="card card-emerald">
+          <div class="salouhi-head">
+            <img class="salouhi-avatar" src="./img/salouhi-chess.webp" alt="صلوحي" width="64" height="64"/>
+            <div style="flex:1">
+              <div class="card-head">
+                <h1 class="card-title">تحدّي صلوحي 🏰</h1>
+                <span class="pill pill-ok">أوفلاين · XP يومي</span>
+              </div>
+              <p class="card-sub">اختر مستوى صلوحي وابدأ اللعب فوراً — اربح نقاط خبرة وارتقِ برتبتك!</p>
+            </div>
+          </div>
+          <div class="level-grid" role="group" aria-label="مستوى صلوحي">
+            <button type="button" class="level-btn active" data-sal-lvl="1" onclick="selectSalouhiLevel(1,this)">
+              <strong>صلوحي رايق</strong>
+              <span>للتدريب والبداية</span>
+              <span class="lv-xp">+20 XP</span>
+            </button>
+            <button type="button" class="level-btn" data-sal-lvl="2" onclick="selectSalouhiLevel(2,this)">
+              <strong>صلوحي مركّز</strong>
+              <span>تحدّي متوازن</span>
+              <span class="lv-xp">+35 XP</span>
+            </button>
+            <button type="button" class="level-btn" data-sal-lvl="3" onclick="selectSalouhiLevel(3,this)">
+              <strong>وضع القلعة</strong>
+              <span>الأقوى والأصعب</span>
+              <span class="lv-xp">+55 XP</span>
+            </button>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn-emerald" onclick="startSalouhiGame('w')">العب بالأبيض ♔</button>
+            <button type="button" class="btn-ghost" onclick="startSalouhiGame('b')">العب بالأسود ♚</button>
+          </div>
+        </article>
+
+        <!-- Other Modes Grid -->
+        <div class="modes-grid">
+          <button type="button" class="mode-card" onclick="openOnlineModal()">
+            <span class="mode-icon">🌐</span>
+            <strong>تحدّي صديق أونلاين</strong>
+            <span>أنشئ غرفة وأرسل رابط واتساب لصديقك (مع تقييم ELO)</span>
+          </button>
+          <button type="button" class="mode-card" onclick="startDailyPuzzle()">
+            <span class="mode-icon">🧩</span>
+            <strong id="lobby-puzzle-title">لغز اليوم</strong>
+            <span id="lobby-puzzle-sub">كش مات بنقلة واحدة · +25 XP يومياً</span>
+          </button>
+          <button type="button" class="mode-card" onclick="startLocalGame(600)">
+            <span class="mode-icon">👥</span>
+            <strong>لعب محلي لشخصين</strong>
+            <span>لاعبان على نفس الموبايل مع ساعة 10 دقائق</span>
+          </button>
+          <button type="button" class="mode-card" onclick="openStandaloneClock()">
+            <span class="mode-icon">⏱️</span>
+            <strong>ساعة الشطرنج الرسمية</strong>
+            <span>ساعة طاولة احترافية أوفلاين جاهزة للبطولة</span>
+          </button>
+        </div>
+
+        <!-- Board Theme Bar -->
+        <div class="card">
+          <div class="theme-row">
+            <span class="card-sub" style="font-weight:800;color:var(--text)">لون الرقعة:</span>
+            <div class="theme-btns">
+              <button type="button" class="theme-chip active" data-theme="classic" onclick="setBoardTheme('classic',this)">خشبي</button>
+              <button type="button" class="theme-chip" data-theme="emerald" onclick="setBoardTheme('emerald',this)">زمردي</button>
+              <button type="button" class="theme-chip" data-theme="navy" onclick="setBoardTheme('navy',this)">كحلي MOJ</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ACTIVE GAME VIEW -->
+      <div id="play-board-view" class="game-view hidden">
+        <div class="game-topbar">
+          <button type="button" class="btn-ghost btn-sm" onclick="exitGameToLobby()">← رجوع</button>
+          <span id="game-mode-title" class="game-mode-badge">تحدّي صلوحي</span>
+          <button type="button" class="btn-ghost btn-sm" onclick="flipBoard()">قلب الرقعة ⇅</button>
+        </div>
+
+        <!-- Salouhi Live Commentary -->
+        <div id="salouhi-bar" class="salouhi-bubble hidden">
+          <img src="./img/salouhi-chess.webp" alt="صلوحي" width="40" height="40"/>
+          <div id="salouhi-say" class="salouhi-bubble-text">جاهز؟ ورّيني شو عندك عالرقعة!</div>
+        </div>
+
+        <!-- Puzzle Info Banner -->
+        <div id="puzzle-bar" class="puzzle-banner hidden">
+          <div>
+            <strong id="puzzle-name">لغز اليوم</strong>
+            <span id="puzzle-hint-text">ابحث عن نقلة كش مات واحدة!</span>
+          </div>
+          <button type="button" class="btn-ghost btn-sm" onclick="showPuzzleHint()">تلميح 💡</button>
+        </div>
+
+        <!-- Online Room Banner -->
+        <div id="online-bar" class="online-banner hidden">
+          <div>
+            <div style="font-size:11px;color:var(--muted)">كود الغرفة (أونلاين):</div>
+            <div id="online-room-code" class="room-code-box">------</div>
+          </div>
+          <div class="btn-row" style="flex:0">
+            <button type="button" class="btn-gold btn-sm" onclick="shareRoomWhatsApp()">دعوة واتساب ↗</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="copyRoomCode()">نسخ</button>
+          </div>
+        </div>
+
+        <!-- Top Player Bar -->
+        <div id="top-player-bar" class="player-bar">
+          <div class="pbar-left">
+            <span id="top-p-dot" class="pbar-dot b"></span>
+            <div>
+              <div id="top-p-name" class="pbar-name">صلوحي</div>
+              <div id="top-p-sub" class="pbar-sub">الأسود</div>
+            </div>
+          </div>
+          <div id="top-p-clock" class="pbar-clock">10:00</div>
+        </div>
+
+        <!-- Interactive 8x8 Board -->
+        <div class="board-shell">
+          <div id="chess-board" class="board-grid theme-classic" role="grid" aria-label="رقعة الشطرنج"></div>
+        </div>
+
+        <!-- Bottom Player Bar -->
+        <div id="bot-player-bar" class="player-bar turn-active">
+          <div class="pbar-left">
+            <span id="bot-p-dot" class="pbar-dot w"></span>
+            <div>
+              <div id="bot-p-name" class="pbar-name">أنت</div>
+              <div id="bot-p-sub" class="pbar-sub">الأبيض</div>
+            </div>
+          </div>
+          <div id="bot-p-clock" class="pbar-clock">10:00</div>
+        </div>
+
+        <!-- Result Banner -->
+        <div id="game-result-card" class="result-card hidden">
+          <h3 id="result-title">انتهت المباراة</h3>
+          <p id="result-sub"></p>
+          <span id="result-xp-badge" class="xp-gain hidden"></span>
+          <div class="btn-row">
+            <button type="button" class="btn-gold" onclick="rematchCurrent()">مباراة جديدة ↻</button>
+            <button type="button" class="btn-ghost" onclick="exitGameToLobby()">القائمة الرئيسية</button>
+          </div>
+        </div>
+
+        <!-- Moves Strip -->
+        <div id="moves-strip" class="moves-strip" aria-label="سجل النقلات"></div>
+
+        <!-- Controls -->
+        <div class="game-controls">
+          <button type="button" id="btn-undo" class="ctrl-btn" onclick="undoLastMove()">تراجع ↶</button>
+          <button type="button" class="ctrl-btn" onclick="flipBoard()">قلب ⇅</button>
+          <button type="button" id="btn-rematch" class="ctrl-btn" onclick="rematchCurrent()">إعادة ↻</button>
+          <button type="button" id="btn-resign" class="ctrl-btn" onclick="resignGame()">انسحاب 🏳️</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: LEADERBOARD -->
+    <section id="tab-leaderboard" class="tab-pane" aria-label="المتصدرون">
+      <div class="card card-gold">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">🏆 لوحة المتصدرين</h2>
+            <p id="lb-status-sub" class="card-sub">الترتيب حسب نقاط الخبرة (XP) وتقييم الأونلاين (ELO)</p>
+          </div>
+          <button type="button" class="btn-ghost btn-sm" onclick="loadLeaderboard(true)">تحديث ↻</button>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="sort-xp-btn" class="btn-ghost btn-sm active" onclick="setLeaderboardSort('xp')">الترتيب بالـ XP</button>
+          <button type="button" id="sort-elo-btn" class="btn-ghost btn-sm" onclick="setLeaderboardSort('elo')">الترتيب بالـ ELO</button>
+        </div>
+        <div class="filter-chips" id="town-filters">
+          <button type="button" class="chip active" onclick="setLeaderboardTown('all',this)">الكل</button>
+          <button type="button" class="chip" onclick="setLeaderboardTown('صلخد',this)">صلخد</button>
+          <button type="button" class="chip" onclick="setLeaderboardTown('القريّا',this)">القريّا</button>
+          <button type="button" class="chip" onclick="setLeaderboardTown('عرمان',this)">عرمان</button>
+          <button type="button" class="chip" onclick="setLeaderboardTown('السويداء',this)">السويداء</button>
+          <button type="button" class="chip" onclick="setLeaderboardTown('أخرى',this)">أخرى</button>
+        </div>
+      </div>
+
+      <div id="lb-list" class="lb-list"></div>
+    </section>
+
+    <!-- TAB 3: TOURNAMENTS -->
+    <section id="tab-tournaments" class="tab-pane" aria-label="البطولات">
+      <article class="card card-gold">
+        <div class="card-head">
+          <span class="pill">🏆 بطولة رسمية · قريباً</span>
+          <span class="pill pill-ok">حضورية في صلخد</span>
+        </div>
+        <h2 class="card-title" style="font-size:18px">بطولة صلخد الحضورية للشطرنج</h2>
+        <p class="card-sub">استعدّ لأكبر بطولة شطرنج حضورية منظّمة بصلخد برعاية منظومة <strong>MOJ Tech</strong> و<strong>صلخد الذكي</strong>! سجّل اهتمامك المسبق الآن لتضمن أولوية المقعد وتدخل القرعة فور فتحها.</p>
+        <div class="stats-3">
+          <div class="stat-mini">
+            <strong id="tourn-count">0</strong>
+            <span>مسجّل مسبقاً</span>
+          </div>
+          <div class="stat-mini">
+            <strong>10+5</strong>
+            <span>نظام الساعة</span>
+          </div>
+          <div class="stat-mini">
+            <strong>مجاني</strong>
+            <span>التسجيل الأولي</span>
+          </div>
+        </div>
+        <div class="field">
+          <span>رقم واتساب للتنسيق وقت البطولة (اختياري)</span>
+          <input id="inp-tourn-phone" type="tel" maxlength="20" placeholder="مثال: 09XXXXXXXX"/>
+        </div>
+        <button type="button" id="btn-tourn-reg" class="btn-gold" onclick="registerTournament()">سجّلني مسبقاً في بطولة صلخد 🏆</button>
+        <p id="tourn-note" class="card-sub" style="text-align:center"></p>
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <h3 class="card-title">⏱️ ساعة الشطرنج الرسمية للطاولات</h3>
+          <span class="pill pill-ok">تعمل أوفلاين</span>
+        </div>
+        <p class="card-sub">ضع الموبايل بين اللاعبين على الطاولة الحقيقية واضغط بعد كل نقلة — تدعم زيادة الوقت (Increment) مع صوت نقرة هادئ.</p>
+        <div class="btn-row">
+          <button type="button" class="btn-ghost btn-sm" onclick="openStandaloneClock(300,0)">5 دقائق</button>
+          <button type="button" class="btn-gold btn-sm" onclick="openStandaloneClock(600,5)">10 + 5 ثوانٍ</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="openStandaloneClock(900,10)">15 + 10 ثوانٍ</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- TAB 4: PROFILE -->
+    <section id="tab-profile" class="tab-pane" aria-label="حسابي">
+      <div class="card card-gold">
+        <div class="rank-box">
+          <div class="rank-top">
+            <div>
+              <div id="prof-rank-title" class="rank-title">♟️ جندي</div>
+              <div id="prof-player-meta" class="card-sub">لاعب جديد · صلخد</div>
+            </div>
+            <div style="text-align:left;direction:ltr">
+              <strong id="prof-xp-big" style="font-size:18px;color:var(--gold-light)">0 XP</strong>
+              <div id="prof-elo-big" style="font-size:11.5px;color:#6EE7B7;font-weight:800">ELO 1200</div>
+            </div>
+          </div>
+          <div class="rank-bar"><div id="prof-rank-fill" class="rank-fill"></div></div>
+          <div id="prof-next-rank" class="card-sub">تبقّى 150 XP للرتبة التالية: ♞ فارس</div>
+        </div>
+
+        <div class="stats-3">
+          <div class="stat-mini"><strong id="st-wins">0</strong><span>فوز</span></div>
+          <div class="stat-mini"><strong id="st-draws">0</strong><span>تعادل</span></div>
+          <div class="stat-mini"><strong id="st-losses">0</strong><span>خسارة</span></div>
+        </div>
+        <p id="prof-daily-cap" class="card-sub" style="text-align:center">نقاط تحدّي صلوحي اليوم: 0 / 150 XP (سقف يومي لضمان عدالة الترتيب)</p>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">بيانات اللاعب والمزامنة</h3>
+        <div class="form-2col">
+          <label class="field">
+            <span>اسم اللاعب *</span>
+            <input id="inp-player-name" type="text" maxlength="28" placeholder="مثال: مناف جمّول"/>
+          </label>
+          <label class="field">
+            <span>البلدة / المدينة</span>
+            <select id="inp-player-town">
+              <option value="صلخد">صلخد</option>
+              <option value="القريّا">القريّا</option>
+              <option value="عرمان">عرمان</option>
+              <option value="السويداء">السويداء</option>
+              <option value="أخرى">أخرى</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span>رمز سري قصير (PIN) لاسترجاع حسابك (4 أرقام أو أحرف)</span>
+          <input id="inp-player-pin" type="password" maxlength="16" placeholder="مثال: 1234"/>
+        </label>
+        <button type="button" id="btn-save-profile" class="btn-gold" onclick="saveProfile()">حفظ ومزامنة الحساب ✓</button>
+      </div>
+
+      <div class="card">
+        <h3 class="card-title">سلّم رتب تطبيق شطرنج</h3>
+        <div id="ranks-ladder" class="ranks-ladder"></div>
+      </div>
+
+      <!-- Official MOJ Tech Verification Seal (MOJ-007) -->
+      <aside class="moj-seal" aria-label="ختم التوثيق الرسمي MOJ-007">
+        <div class="moj-seal-head">
+          <img class="moj-seal-logo" src="./img/moj-logo.png" alt="MOJ Tech" width="42" height="42" loading="lazy"/>
+          <div>
+            <div class="moj-seal-badge">✓ موثّق رسمياً · MOJ-007</div>
+            <div class="moj-seal-name">MOJ Tech (مَوْج تِك) — مبادرة آل حسين جمّول للحلول الذكية</div>
+          </div>
+        </div>
+        <p class="moj-seal-ded">بإدارة <strong>مناف جمّول</strong> و<strong>عمر جمّول</strong> · عن روح الوالد <strong>حسين جمّول</strong> وابنه الغالي <strong>نايف حسين جمّول</strong> — رحمهما الله · الإصدار v1.0.2</p>
+        <div class="btn-row">
+          <a class="btn-ghost btn-sm" href="https://moj-tech.github.io/?verify=MOJ-007" target="_blank" rel="noopener">تحقّق من التوثيق ↗</a>
+          <a class="btn-ghost btn-sm" href="https://salkhad-smart.github.io" target="_blank" rel="noopener">صلخد الذكي ↗</a>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <!-- Bottom Navigation -->
+  <nav class="bottom-nav" aria-label="التنقل السفلي">
+    <div class="bottom-nav-inner">
+      <button type="button" class="nav-btn active" data-tab="play" onclick="switchTab('play')"><span class="nav-ic">♟️</span><span>العب</span></button>
+      <button type="button" class="nav-btn" data-tab="leaderboard" onclick="switchTab('leaderboard')"><span class="nav-ic">🏆</span><span>المتصدرون</span></button>
+      <button type="button" class="nav-btn" data-tab="tournaments" onclick="switchTab('tournaments')"><span class="nav-ic">🏟️</span><span>البطولات</span></button>
+      <button type="button" class="nav-btn" data-tab="profile" onclick="switchTab('profile')"><span class="nav-ic">👤</span><span>حسابي</span></button>
+    </div>
+  </nav>
+
+  <!-- Promotion Modal -->
+  <div id="promo-modal" class="modal-backdrop hidden" role="dialog" aria-label="ترقية الجندي">
+    <div class="modal-box">
+      <h3 class="card-title">اختر قطعة الترقية</h3>
+      <div id="promo-grid" class="promo-grid"></div>
+    </div>
+  </div>
+
+  <!-- Online Room Modal -->
+  <div id="online-modal" class="modal-backdrop hidden" role="dialog" aria-label="لعب أونلاين">
+    <div class="modal-box" style="text-align:right">
+      <div class="card-head">
+        <h3 class="card-title">🌐 تحدّي صديق أونلاين</h3>
+        <button type="button" class="icon-btn" onclick="closeOnlineModal()">✕</button>
+      </div>
+      <p id="online-modal-note" class="card-sub">أنشئ غرفة جديدة وأرسل الرابط لصديقك عبر واتساب، أو أدخل كود غرفة صديقك للانضمام فوراً.</p>
+      <button type="button" id="btn-create-room" class="btn-gold" onclick="createOnlineRoom()">إنشاء غرفة جديدة (أبيض) ♔</button>
+      <div style="height:1px;background:var(--border-soft)"></div>
+      <label class="field">
+        <span>لديك كود غرفة من صديقك؟</span>
+        <input id="inp-join-code" type="text" maxlength="10" placeholder="مثال: AB12CD" style="direction:ltr;text-align:center;text-transform:uppercase;letter-spacing:2px;font-weight:900"/>
+      </label>
+      <button type="button" id="btn-join-room" class="btn-emerald" onclick="joinOnlineRoom()">انضمام للغرفة (أسود) ♚</button>
+    </div>
+  </div>
+
+  <!-- Standalone Fullscreen Tournament Clock -->
+  <div id="clock-overlay" class="clock-overlay hidden" aria-label="ساعة الشطرنج الرسمية">
+    <button type="button" id="clk-top" class="clock-pad top-pad" onclick="tapStandaloneClock('b')">
+      <span class="clock-label">اللاعب الأسود · اضغط بعد نقلتك</span>
+      <span id="clk-top-digits" class="clock-digits">10:00</span>
+      <span id="clk-top-moves" class="clock-label">0 نقلة</span>
+    </button>
+    <div class="clock-mid">
+      <button type="button" class="btn-ghost btn-sm" onclick="closeStandaloneClock()">✕ خروج</button>
+      <button type="button" id="clk-pause-btn" class="btn-gold btn-sm" onclick="toggleStandalonePause()">إيقاف مؤقت ⏸</button>
+      <button type="button" class="btn-ghost btn-sm" onclick="resetStandaloneClock()">تصفير ↻</button>
+    </div>
+    <button type="button" id="clk-bot" class="clock-pad" onclick="tapStandaloneClock('w')">
+      <span class="clock-label">اللاعب الأبيض · اضغط للبدء</span>
+      <span id="clk-bot-digits" class="clock-digits">10:00</span>
+      <span id="clk-bot-moves" class="clock-label">0 نقلة</span>
+    </button>
+  </div>
+
+  <div id="chess-toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="./engine.js?v=1.0.2" defer></script>
+  <script src="./app.js?v=1.0.2" defer></script>
+</body>
+</html>
